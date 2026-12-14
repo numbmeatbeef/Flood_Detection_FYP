@@ -337,13 +337,19 @@ function staff_gauge(array $s, int $height = 168): string
     return $svg . '</svg>';
 }
 
-function station_card(array $s): string
+/**
+ * One station's card. When the page header already states the latest reading and prediction time
+ * ($pageLatest, $pageTarget), the card repeats a time only if this station's differs (e.g. late data).
+ */
+function station_card(array $s, mixed $pageLatest = null, mixed $pageTarget = null): string
 {
     $fresh = !empty($s['PredictionIsFresh']);
     $accent = Risk::css($fresh ? $s['PredictedLevel'] : $s['CurrentLevel']);
     $prob = $fresh ? ((int) $s['PredictedLevel'] === 3 ? (float) $s['ProbDanger'] : (float) $s['ProbWarning'] + (float) $s['ProbDanger']) : null;
+    $showTarget = $pageTarget === null || (string) $s['TargetTime'] !== (string) $pageTarget;
+    $showStamp = $pageLatest === null || (string) $s['ReadingTime'] !== (string) $pageLatest;
     $forecast = $fresh
-        ? Risk::badge($s['PredictedLevel']) . ' <span class="muted small">by ' . e(fmt_dt($s['TargetTime'], 'H:i')) . '</span>'
+        ? Risk::badge($s['PredictedLevel']) . ($showTarget ? ' <span class="muted small">by ' . e(fmt_dt($s['TargetTime'], 'H:i')) . '</span>' : '')
         : '<span class="muted">Not predicted yet</span>';
 
     return '<article class="station-card accent-' . $accent . '">'
@@ -357,7 +363,7 @@ function station_card(array $s): string
         . ($fresh && (int) $s['PredictedLevel'] >= 2 ? '<div><dt>Confidence</dt><dd>' . pct($prob) . '</dd></div>' : '')
         . '<div><dt>Rain, 24 h</dt><dd>' . e(fmt_num($s['Rain24h'], 1)) . ' mm</dd></div>'
         . '</dl>'
-        . '<p class="stamp">Reading at ' . e(fmt_dt($s['ReadingTime'], 'd M, H:i')) . '</p>'
+        . ($showStamp ? '<p class="stamp">Reading at ' . e(fmt_dt($s['ReadingTime'], 'd M, H:i')) . '</p>' : '')
         . '</div></article>';
 }
 

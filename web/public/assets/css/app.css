@@ -152,6 +152,48 @@ p { margin: 0 0 0.8em; }
 .lede { font-family: var(--font-display); font-size: 1.8rem; font-weight: 500; line-height: 1.2; max-width: 34ch; margin: 0 0 6px; }
 .lede b { font-weight: 700; color: var(--river); }
 
+/* home page hero: navy band matching the sign-in panel */
+.hero {
+    position: relative; overflow: hidden; margin-bottom: 22px;
+    padding: 44px 48px 64px; border-radius: 24px; color: #fff;
+    background: radial-gradient(circle at 85% 10%, #1E5AA8 0%, var(--ink) 62%);
+    box-shadow: 0 2px 4px rgba(11, 37, 69, 0.06), 0 20px 50px rgba(11, 37, 69, 0.18);
+}
+.hero-text { position: relative; z-index: 1; max-width: 760px; }
+.hero h1 { font-size: 3.4rem; line-height: 0.98; text-transform: uppercase; margin: 0 0 18px; }
+.hero h1 span { color: var(--sky); }
+.hero-status { font: 500 1.35rem/1.3 var(--font-display); margin: 0 0 10px; }
+.hero-status b { color: #FFD7D2; }
+.hero-sub { color: #C9DCF2; max-width: 62ch; margin: 0 0 22px; }
+.hero-waves { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 110px; }
+.eyebrow-dark { background: rgba(255, 255, 255, 0.12); color: #DCEBFF; }
+.dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 10px; vertical-align: 0.05em; }
+.dot-normal { background: #4CC17E; box-shadow: 0 0 0 4px rgba(76, 193, 126, 0.25); }
+.dot-danger { background: #FF5A4F; box-shadow: 0 0 0 4px rgba(255, 90, 79, 0.3); }
+.btn.btn-light { background: #fff; border-color: #fff; color: var(--ink); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); }
+.btn.btn-light:hover { background: var(--river-tint); border-color: var(--river-tint); color: var(--ink); }
+.btn.btn-ghost { background: transparent; border-color: rgba(255, 255, 255, 0.5); color: #fff; box-shadow: none; }
+.btn.btn-ghost:hover { background: rgba(255, 255, 255, 0.1); border-color: #fff; color: #fff; }
+
+/* stations per level in 6 hours: grey until a level has stations, then its JPS colour */
+.level-figures { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.level-figures .figure::before { background: var(--line); }
+.level-figures .figure span { display: block; }
+.level-figures .level-normal::before { background: var(--normal); }
+.level-figures .level-normal strong { color: var(--normal-ink); }
+.level-figures .figure:not(.level-normal) strong { color: var(--ink-3); }
+.level-figures .level-alert.is-lit::before { background: var(--alert); }
+.level-figures .level-alert.is-lit strong { color: var(--alert-ink); }
+.level-figures .level-warning.is-lit::before { background: var(--warning); }
+.level-figures .level-warning.is-lit strong { color: var(--warning-ink); }
+.level-figures .level-danger.is-lit { background: var(--danger-bg); }
+.level-figures .level-danger.is-lit::before { background: var(--danger); }
+.level-figures .level-danger.is-lit strong { color: var(--danger); }
+
+.board-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px 24px; flex-wrap: wrap; margin: 30px 0 14px; }
+.board-head h2 { margin: 0 0 2px; font-size: 1.6rem; }
+.board-head p { margin: 0; }
+
 /* ------------------------------------------------------------------ status badges */
 .badge { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; line-height: 1.7; white-space: nowrap; }
 .badge-normal { background: var(--normal-bg); color: var(--normal-ink); }
@@ -365,6 +407,10 @@ details pre { white-space: pre-wrap; font-size: 0.8rem; background: var(--paper)
     .auth-art { display: none; }
     .auth-form { padding: 32px 24px; }
     .auth-form h1 { font-size: 2.6rem; }
+    .hero { padding: 30px 22px 56px; border-radius: 18px; }
+    .hero h1 { font-size: 2.4rem; }
+    .hero-status { font-size: 1.15rem; }
+    .level-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 420px) {
     .station-card { grid-template-columns: 88px minmax(0, 1fr); gap: 10px; padding: 14px 12px 10px 10px; }
