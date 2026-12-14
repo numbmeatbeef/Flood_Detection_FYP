@@ -23,8 +23,6 @@ $needs = $page['needs'];
 </head>
 <body class="<?= $user ? 'has-shell' : 'no-shell' ?>">
 <a class="skip-link" href="#main">Skip to content</a>
-<p class="synthetic-strip">Demonstration system: every river and rain reading here is synthetic, calibrated to JPS thresholds.
-    For real conditions use <a href="https://publicinfobanjir.water.gov.my" target="_blank" rel="noopener">Public InfoBanjir</a>.</p>
 <header class="topbar">
     <a class="brand" href="<?= e(url($user ? Auth::homePath() : 'index.php')) ?>">
         <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect x="12" y="2" width="8" height="28" fill="currentColor"/><rect x="12" y="2" width="8" height="7" fill="#C62828"/><rect x="12" y="9" width="8" height="6" fill="#E06C00"/><rect x="0" y="20" width="32" height="12" fill="#0D6E7A" opacity=".8"/></svg>
