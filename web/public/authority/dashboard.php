@@ -31,7 +31,7 @@ $seasonChart = [
         'labels' => array_map(static fn($r) => $monthNames[(int) $r['M'] - 1], $monthly),
         'datasets' => [
             ['type' => 'bar', 'label' => 'Average rainfall per station (mm)', 'data' => array_map(static fn($r) => round((float) $r['RainPerMonth']), $monthly),
-             'backgroundColor' => '#0D6E7A', 'yAxisID' => 'y'],
+             'backgroundColor' => '#1F6FD1', 'yAxisID' => 'y'],
             ['type' => 'line', 'label' => 'Hours at Warning or Danger', 'data' => array_map(static fn($r) => (int) $r['HighHours'], $monthly),
              'borderColor' => '#C62828', 'backgroundColor' => '#C62828', 'yAxisID' => 'y1', 'tension' => 0.3],
         ],

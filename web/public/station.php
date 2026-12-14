@@ -45,13 +45,13 @@ $chart = [
     'data' => [
         'labels' => $labels,
         'datasets' => [
-            ['type' => 'line', 'label' => 'Water level (m)', 'data' => $levels, 'borderColor' => '#14293A',
+            ['type' => 'line', 'label' => 'Water level (m)', 'data' => $levels, 'borderColor' => '#0B2545',
              'backgroundColor' => 'rgba(90,169,201,0.22)', 'fill' => 'start', 'borderWidth' => 2, 'pointRadius' => 0,
              'tension' => 0.25, 'yAxisID' => 'y', 'order' => 1],
             $line('Alert', (float) $s['AlertLevel'], Risk::COLOR[1]),
             $line('Warning', (float) $s['WarningLevel'], Risk::COLOR[2]),
             $line('Danger', (float) $s['DangerLevel'], Risk::COLOR[3]),
-            ['type' => 'bar', 'label' => 'Rainfall (mm/h)', 'data' => $rain, 'backgroundColor' => '#0D6E7A',
+            ['type' => 'bar', 'label' => 'Rainfall (mm/h)', 'data' => $rain, 'backgroundColor' => '#1F6FD1',
              'yAxisID' => 'y1', 'order' => 2, 'barPercentage' => 1.0, 'categoryPercentage' => 1.0],
         ],
     ],

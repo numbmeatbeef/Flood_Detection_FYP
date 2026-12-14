@@ -19,13 +19,13 @@ $needs = $page['needs'];
 <link rel="stylesheet" href="<?= e(asset('vendor/leaflet/leaflet.css')) ?>">
 <?php endif; ?>
 <link rel="stylesheet" href="<?= e(asset('css/app.css')) ?>">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='12' y='2' width='8' height='28' fill='%2314293A'/%3E%3Crect x='12' y='2' width='8' height='7' fill='%23C62828'/%3E%3Crect x='12' y='9' width='8' height='6' fill='%23E06C00'/%3E%3Crect x='0' y='20' width='32' height='12' fill='%230D6E7A' opacity='.8'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='12' y='2' width='8' height='28' fill='%230B2545'/%3E%3Crect x='12' y='2' width='8' height='7' fill='%23C62828'/%3E%3Crect x='12' y='9' width='8' height='6' fill='%23E06C00'/%3E%3Crect x='0' y='20' width='32' height='12' fill='%231F6FD1' opacity='.9'/%3E%3C/svg%3E">
 </head>
 <body class="<?= $user ? 'has-shell' : 'no-shell' ?>">
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="topbar">
     <a class="brand" href="<?= e(url($user ? Auth::homePath() : 'index.php')) ?>">
-        <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect x="12" y="2" width="8" height="28" fill="currentColor"/><rect x="12" y="2" width="8" height="7" fill="#C62828"/><rect x="12" y="9" width="8" height="6" fill="#E06C00"/><rect x="0" y="20" width="32" height="12" fill="#0D6E7A" opacity=".8"/></svg>
+        <span class="brand-mark"><svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect x="12" y="2" width="8" height="28" fill="#fff"/><rect x="12" y="2" width="8" height="7" fill="#C62828"/><rect x="12" y="9" width="8" height="6" fill="#E06C00"/><rect x="0" y="20" width="32" height="12" fill="#5AA6F0" opacity=".9"/></svg></span>
         <span><?= e($brandMain) ?></span>
         <?php if ($brandTagline !== ''): ?><small class="brand-tagline"><?= e($brandTagline) ?></small><?php endif; ?>
     </a>
@@ -34,7 +34,7 @@ $needs = $page['needs'];
             <a class="bell<?= $unread ? ' has-unread' : '' ?>" href="<?= e(url('notifications.php')) ?>">
                 Notifications<?php if ($unread): ?> <span class="count"><?= $unread ?></span><?php endif; ?>
             </a>
-            <span class="who"><?= e($user['FullName']) ?> <span class="muted">(<?= e(Auth::ROLES[$user['Role']]) ?>)</span></span>
+            <span class="who" data-initial="<?= e(mb_strtoupper(mb_substr(trim((string) $user['FullName']), 0, 1))) ?>"><?= e($user['FullName']) ?> <span class="muted">(<?= e(Auth::ROLES[$user['Role']]) ?>)</span></span>
             <form method="post" action="<?= e(url('logout.php')) ?>" class="inline">
                 <?= Csrf::field() ?><button class="btn btn-quiet btn-small" type="submit">Sign out</button>
             </form>

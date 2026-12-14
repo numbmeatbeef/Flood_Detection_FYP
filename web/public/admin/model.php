@@ -82,7 +82,7 @@ $compare = [
         'datasets' => array_map(static fn($r, $i) => [
             'label' => $r['Algorithm'],
             'data' => array_map('floatval', [$r['Accuracy'], $r['PrecisionMacro'], $r['RecallMacro'], $r['F1Macro'], $r['HighRiskRecall'], $r['HighRiskPrecision']]),
-            'backgroundColor' => ['#0D6E7A', '#14293A', '#5AA9C9'][$i % 3],
+            'backgroundColor' => ['#1F6FD1', '#0B2545', '#8EC5FF'][$i % 3],
         ], $runs, array_keys($runs)),
     ],
     'options' => ['scales' => ['y' => ['min' => 0, 'max' => 1]]],

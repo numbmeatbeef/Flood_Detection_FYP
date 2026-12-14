@@ -30,8 +30,8 @@
     // ------------------------------------------------------------------ charts
     if (window.Chart) {
         Chart.defaults.font.family = '"Public Sans", system-ui, sans-serif';
-        Chart.defaults.color = '#4A5D6B';
-        Chart.defaults.borderColor = '#E5EBED';
+        Chart.defaults.color = '#4B5E78';
+        Chart.defaults.borderColor = '#E8EFF7';
         Chart.defaults.plugins.legend.labels.boxWidth = 12;
         Chart.defaults.maintainAspectRatio = false;
 
@@ -64,7 +64,7 @@
             const level = s.predicted !== null ? s.predicted : s.current;
             const marker = L.circleMarker([s.lat, s.lng], {
                 radius: level >= 2 ? 11 : 8,
-                color: '#14293A',
+                color: '#0B2545',
                 weight: 1.5,
                 fillColor: level === null ? '#9AA7AF' : colours[level],
                 fillOpacity: 0.95,
