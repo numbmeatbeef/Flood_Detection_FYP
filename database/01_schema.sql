@@ -56,6 +56,7 @@ CREATE TABLE dbo.Users (
     TelegramChatID NVARCHAR(64) NULL,                 -- Telegram Bot chat id for instant alerts
     EmailAlerts   BIT           NOT NULL CONSTRAINT DF_Users_EmailAlerts DEFAULT (1),   -- now the 'Telegram Bot alerts' switch (column name kept for compatibility)
     IsActive      BIT           NOT NULL CONSTRAINT DF_Users_IsActive DEFAULT (1),
+    ApprovedAt    DATETIME2(0)  NULL,                 -- set once an Authority account has been approved
     CreatedAt     DATETIME2(0)  NOT NULL CONSTRAINT DF_Users_CreatedAt DEFAULT (SYSDATETIME()),
     LastLoginAt   DATETIME2(0)  NULL
 );

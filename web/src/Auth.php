@@ -53,7 +53,7 @@ final class Auth
             return 'Too many attempts. Try again in ' . ($lockedUntil - time()) . ' seconds.';
         }
 
-        $row = Database::one('SELECT UserID, PasswordHash, IsActive, Role FROM dbo.Users WHERE Email = ?', [$email]);
+        $row = Database::one('SELECT UserID, PasswordHash, IsActive, Role, ApprovedAt FROM dbo.Users WHERE Email = ?', [$email]);
         if ($row === null || !password_verify($password, (string) $row['PasswordHash'])) {
             $_SESSION['login_attempts'] = ($_SESSION['login_attempts'] ?? 0) + 1;
             if ($_SESSION['login_attempts'] >= self::MAX_ATTEMPTS) {
@@ -64,7 +64,7 @@ final class Auth
             return 'Email or password is incorrect.';
         }
         if (!(int) $row['IsActive']) {
-            if ($row['Role'] === 'AUTHORITY') {
+            if ($row['Role'] === 'AUTHORITY' && $row['ApprovedAt'] === null) {
                 return 'Your Authority account is waiting for approval by a JPS administrator. You will be able to sign in once it is approved.';
             }
             return 'This account has been deactivated. Contact the administrator.';

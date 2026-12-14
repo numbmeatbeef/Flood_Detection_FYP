@@ -3,7 +3,7 @@
 Final year project prototype. The system predicts each river station's JPS water-level status
 (Normal, Alert/Waspada, Warning/Amaran, Danger/Bahaya) **6 hours ahead** with machine learning,
 shows it on a PHP web portal and a Power BI dashboard, and alerts subscribed residents and authority
-officers by email and in the portal when Warning or Danger is expected.
+officers by Telegram and in the portal when Warning or Danger is expected.
 
 | Part | Technology |
 |---|---|
@@ -12,7 +12,7 @@ officers by email and in the portal when Warning or Danger is expected.
 | Machine learning | Python: scikit-learn Random Forest (main model), Logistic Regression and XGBoost (baselines) |
 | Data | Synthetic hourly rainfall and river levels, calibrated to JPS thresholds and monsoon seasons |
 | Dashboard | Power BI Desktop, reading the `vw_bi_*` views |
-| Email | PHPMailer over SMTP, or a local outbox folder for demos |
+| Alerts | Telegram Bot, or a local outbox folder for demos |
 
 > All readings are synthetic and labelled as such (`IsSynthetic = 1`). Some station thresholds are
 > estimates; see [Station thresholds](#station-thresholds) before you submit.
@@ -63,7 +63,7 @@ In `php.ini` make sure these lines are present and not commented out:
 ```ini
 extension=pdo_sqlsrv_83_nts_x64   ; use the exact DLL name you copied, without "php_" and ".dll"
 extension=mbstring
-extension=openssl                 ; needed to send email through Gmail
+extension=openssl                 ; needed for HTTPS calls to Telegram
 ```
 
 Check with `php -m` that `pdo_sqlsrv` appears in the list.
@@ -75,8 +75,9 @@ Open SSMS, connect to your instance (usually `localhost\SQLEXPRESS`) and run the
 
 1. `database/01_schema.sql`, creates `FloodRiskDB` and all tables. **Re-running it deletes all data.**
 2. `database/02_views.sql`
+   (Upgrading an existing database? Run `database/05_add_approvedat.sql` once instead of steps 1 to 4.)
 3. `database/03_procedures.sql`
-4. `database/04_seed.sql`, risk levels, the 10 stations and three demo accounts
+4. `database/04_seed.sql`, risk levels, the 10 stations and the demo accounts
    If you prefer `sqlcmd`, add `-I` (the filtered index needs QUOTED_IDENTIFIER ON), e.g.
    `sqlcmd -S localhost\SQLEXPRESS -E -I -i database\01_schema.sql`.
 5. *(optional)* `database/00_create_login.sql`, a SQL login `flood_app` for the app. To use it, enable
@@ -94,7 +95,7 @@ Edit `config/app.ini`:
 - `[database] server`: e.g. `localhost\SQLEXPRESS`.
 - `username`/`password`: the `flood_app` login, **or leave `username` empty** to use Windows authentication.
 - `[python] executable`: full path to the virtual environment's `python.exe` (step 4).
-- Leave `[mail] enabled = 0` for now: alert emails are written to `web/storage/outbox` as `.eml` files.
+- Leave `[telegram] enabled = 0` for now: alert messages are written to `web/storage/outbox` as `.txt` files.
 
 ## 4. Install the Python and PHP packages
 
@@ -147,7 +148,7 @@ Open http://localhost:8000.
 **XAMPP / Apache instead:** put the project in `htdocs`, then open
 `http://localhost/flood-risk-system/web/public/`. The `.htaccess` files block access to everything outside
 `web/public`. If links break, set `base_url = "/flood-risk-system/web/public"` in `config/app.ini`, and set
-`public_url` to the full address so email links work.
+`public_url` to the full address so links in alerts work.
 
 ### Demo accounts
 
@@ -155,7 +156,7 @@ Open http://localhost:8000.
 |---|---|---|
 | Administrator | admin@floodrisk.local | Admin@123 |
 | Authority (JPS officer) | officer@floodrisk.local | Authority@123 |
-| Public (follows Kuala Krai and Rantau Panjang) | resident@floodrisk.local | Public@123 |
+| Public (follows SGR-TSM and SGR-TTD) | resident@floodrisk.local | Public@123 |
 
 Change these passwords (Account page) before showing the system to anyone.
 
@@ -164,7 +165,7 @@ Change these passwords (Account page) before showing the system to anyone.
 ## What each role can do
 
 **Public users**: register, choose stations to follow, see every station's staff gauge, current level and
-6-hour prediction, receive email and portal alerts, change alert settings.
+6-hour prediction, receive Telegram and portal alerts, change alert settings.
 
 **Authority users**: risk dashboard (stations ranked by predicted risk, map, hours at each level, monsoon
 pattern, model reliability, embedded Power BI report), prediction history with predicted vs actual, alert
@@ -172,25 +173,22 @@ history, reports and CSV exports, and a priority alert for every station.
 
 **Administrators**: everything above, plus users (create authority accounts, roles, deactivate, reset
 passwords), stations and thresholds, synthetic data (generate, add hours, inject storms), models (train,
-compare, confusion matrix, feature importance, activate, backfill), alerts and email (raise, send, retry,
+compare, confusion matrix, feature importance, activate, backfill), alerts and Telegram (raise, send, retry,
 test), and the system log.
 
 ---
 
 ## Demonstration script (for UAT or your presentation)
 
-1. Sign in as **admin**. Open **Synthetic data > Add hours**: 3 hours, inject a storm at
-   *Sg. Kelantan at Kuala Krai*, keep "Then predict, raise alerts and send emails" ticked. Click **Add hours**.
-2. The output shows the new readings, the prediction and the alerts. In the build test, Kuala Krai went to
-   **Alert** now with **Warning predicted in 6 hours** (80% confidence) before the river reached Warning.
-   The storm is random, so if nothing is raised, add another 1 to 3 hours with the same storm.
-3. Open the **Station board**: Kuala Krai is listed first, its staff gauge shows the water at Alert and the
-   arrow on the Warning band.
-4. Open `web/storage/outbox`: one `.eml` for the resident (subscribed to Kuala Krai) and one priority email for
-   the officer. Double-click to open in Outlook/Mail.
+1. Sign in as **admin**. Open **Flood data > Add hours**: 3 hours, inject a storm at
+   *Sg. Klang at Taman Sri Muda*, keep "Then predict, raise alerts and send Telegram Bot alerts" ticked. Click **Add hours**.
+2. The output shows the new readings, the prediction and the alerts. The storm is random, so check the predicted level.
+   A station does not alert again at the same or a lower level within 6 data hours, so regenerate the dataset after
+   rehearsing, or use another station.
+3. Open the **Station board** and show the station's staff gauge and predicted level.
+4. Open `web/storage/outbox` to show the logged Telegram messages.
 5. Sign in as **resident**: the notification is waiting, and **My stations** shows the same prediction.
-6. Add 3 more hours (no storm) and see whether the prediction came true; the **Predictions** page marks it
-   correct or wrong once the target hour arrives.
+6. Add more hours (no storm) and check the **Predictions** page once the target hour arrives.
 
 ## Keeping it running every hour
 
@@ -200,15 +198,14 @@ create a task that runs every hour:
 - Program: `C:\php\php.exe` (your PHP path)
 - Arguments: `C:\path\to\flood-risk-system\web\cli\run_pipeline.php --catch-up`
 
-Each run adds the missing hours, predicts, raises alerts and sends emails. `web/cli/dispatch_alerts.php` only
-raises alerts and sends pending emails.
+Each run adds the missing hours, predicts, raises alerts and sends Telegram messages. `web/cli/dispatch_alerts.php` only
+raises alerts and sends pending messages.
 
-## Sending real email
+## Sending real Telegram alerts
 
-Set `[mail] enabled = 1` and the SMTP settings. For Gmail, turn on 2-Step Verification and create an
-**App Password** (Google Account > Security > App passwords); use it as `password`, with
-`host = smtp.gmail.com`, `port = 587`, `encryption = tls`. Use **Admin > Alerts and email > Send a test email**
-to check. Failed emails are retried up to 3 times and can be retried manually.
+Create a bot with **@BotFather**, then set `[telegram] enabled = 1` and `bot_token` in `config/app.ini`. Each user
+presses **Start** on the bot and enters their numeric Chat ID on the Account page. Use **Send Test Telegram Alert**
+on the Alerts page to check. Failed messages are retried up to 3 times.
 
 ## Power BI
 
@@ -282,7 +279,7 @@ database:
 python generate_data.py --days 730 --seed 42 --replace --offline
 python train_model.py --offline
 python predict.py --offline
-python generate_data.py --append-hours 3 --storm KEL-KKR --offline
+python generate_data.py --append-hours 3 --storm SGR-TSM --offline
 python predict.py --offline
 ```
 
@@ -298,11 +295,11 @@ python predict.py --offline
 | Random Forest vs Logistic Regression and XGBoost; accuracy, precision, recall, F1 | `train_model.py`, `dbo.ModelRuns`, `dbo.ModelClassMetrics`, `dbo.ModelConfusion`, Admin > Models |
 | Store data and results in SQL Server | `database/01_schema.sql` |
 | BI dashboard | `powerbi/`, `vw_bi_*` views, Risk dashboard page |
-| Alerts by email and in the portal for Warning/Danger | `dbo.sp_GenerateAlerts`, `web/src/AlertService.php`, `web/src/Mailer.php`, Notifications page |
-| Notifications logged | `dbo.Notifications`, `dbo.SystemLogs`, Admin > Alerts and email |
+| Alerts by Telegram and in the portal for Warning/Danger | `dbo.sp_GenerateAlerts`, `web/src/AlertService.php`, `web/src/TelegramService.php`, Notifications page |
+| Notifications logged | `dbo.Notifications`, `dbo.SystemLogs`, Admin > Alerts & Telegram Bot |
 | Admin: users, stations/thresholds, data generation, retraining, logs, reports | `web/public/admin/*`, `reports.php` |
 | Authority: full dashboard, priority alerts | `web/public/authority/*`, priority notifications |
-| Public: register, subscribe, view, email alerts | `register.php`, `user/*`, `station.php` |
+| Public: register, subscribe, view, Telegram alerts | `register.php`, `user/*`, `station.php` |
 | Security | password hashing (bcrypt), CSRF tokens, role checks on every page, prepared statements, login throttling, audit log |
 
 ## Troubleshooting
@@ -323,5 +320,5 @@ python predict.py --offline
 - No live JPS feed: Public InfoBanjir has no public API, so the system runs on synthetic data. The design keeps
   ingestion separate (`dbo.Readings` + `predict.py`), so a real feed could replace the generator later.
 - Results show that the method works on realistic synthetic data; they are not a claim of real-world accuracy.
-- Email depends on an SMTP account; SMS and push notifications are out of scope.
+- Telegram alerts need a bot token and internet access; SMS is out of scope.
 - Single server, intended for demonstration rather than production load.

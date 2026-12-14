@@ -23,7 +23,7 @@ if (is_post()) {
         switch ($action) {
             case 'approve':
                 // only a pending Authority registration can be approved here
-                $n = Database::exec("UPDATE dbo.Users SET IsActive = 1 WHERE UserID = ? AND Role = 'AUTHORITY' AND IsActive = 0", [$id]);
+                $n = Database::exec("UPDATE dbo.Users SET IsActive = 1, ApprovedAt = SYSDATETIME() WHERE UserID = ? AND Role = 'AUTHORITY' AND IsActive = 0 AND ApprovedAt IS NULL", [$id]);
                 if ($n) {
                     Logger::log('AUDIT', 'web', "Approved Authority account {$target['Email']}");
                     flash('success', "Approved {$target['Email']}. They can sign in now and will receive priority Telegram alerts.");
@@ -32,14 +32,14 @@ if (is_post()) {
                 }
                 break;
             case 'reject':
-                $n = Database::exec("DELETE FROM dbo.Users WHERE UserID = ? AND Role = 'AUTHORITY' AND IsActive = 0", [$id]);
+                $n = Database::exec("DELETE FROM dbo.Users WHERE UserID = ? AND Role = 'AUTHORITY' AND IsActive = 0 AND ApprovedAt IS NULL", [$id]);
                 if ($n) {
                     Logger::log('AUDIT', 'web', "Rejected Authority registration {$target['Email']}");
                     flash('success', "Rejected and removed the request from {$target['Email']}.");
                 }
                 break;
             case 'toggle':
-                Database::exec('UPDATE dbo.Users SET IsActive = 1 - IsActive WHERE UserID = ?', [$id]);
+                Database::exec('UPDATE dbo.Users SET IsActive = 1 - IsActive, ApprovedAt = COALESCE(ApprovedAt, SYSDATETIME()) WHERE UserID = ?', [$id]);
                 Logger::log('AUDIT', 'web', "Toggled active state of user $id");
                 flash('success', 'Account updated.');
                 break;
@@ -61,11 +61,11 @@ if (is_post()) {
 
 $pending = Database::all("
     SELECT UserID, FullName, Email, Organization, Phone, TelegramChatID, CreatedAt
-    FROM dbo.Users WHERE Role = 'AUTHORITY' AND IsActive = 0 ORDER BY CreatedAt");
+    FROM dbo.Users WHERE Role = 'AUTHORITY' AND IsActive = 0 AND ApprovedAt IS NULL ORDER BY CreatedAt");
 
 $q = input('q');
 $roleFilter = input('role');
-$where = ["NOT (Role = 'AUTHORITY' AND IsActive = 0)"];   // pending requests have their own panel above
+$where = ["NOT (Role = 'AUTHORITY' AND IsActive = 0 AND ApprovedAt IS NULL)"];   // pending requests have their own panel above
 $params = [];
 if ($q !== '') {
     $where[] = '(FullName LIKE ? OR Email LIKE ?)';

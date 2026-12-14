@@ -107,7 +107,7 @@ layout_start($station ? 'Edit ' . $station['StationName'] : 'Add station', 'stat
 <form method="post" class="panel" style="max-width:860px">
     <?= Csrf::field() ?>
     <div class="field-row">
-        <div class="field"><label for="StationCode">Code <span class="hint">e.g. KEL-KKR</span></label><input id="StationCode" name="StationCode" type="text" maxlength="20" value="<?= e($form['StationCode']) ?>" required></div>
+        <div class="field"><label for="StationCode">Code <span class="hint">e.g. SGR-TSM</span></label><input id="StationCode" name="StationCode" type="text" maxlength="20" value="<?= e($form['StationCode']) ?>" required></div>
         <div class="field" style="grid-column:span 2"><label for="StationName">Station name</label><input id="StationName" name="StationName" type="text" maxlength="150" value="<?= e($form['StationName']) ?>" required></div>
     </div>
     <div class="field-row">

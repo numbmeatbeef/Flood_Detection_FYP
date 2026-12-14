@@ -1,11 +1,11 @@
 <?php
 /**
  * Hourly pipeline for Windows Task Scheduler (or cron):
- * append synthetic readings -> predict -> raise alerts -> send emails.
+ * append synthetic readings -> predict -> raise alerts -> send Telegram alerts.
  *
  *   php web/cli/run_pipeline.php                 append one hour
  *   php web/cli/run_pipeline.php --catch-up      fill every missing hour up to now (max 168)
- *   php web/cli/run_pipeline.php --hours=3 --storm=KEL-RPJ
+ *   php web/cli/run_pipeline.php --hours=3 --storm=SGR-TSM
  */
 declare(strict_types=1);
 require dirname(__DIR__) . '/bootstrap.php';

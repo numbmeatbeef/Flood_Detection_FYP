@@ -72,7 +72,7 @@ layout_start('Admin overview', 'admin');
     <div class="figure"><strong><?= (int) $counts['Stations'] ?></strong><span>active stations</span></div>
     <div class="figure <?= $summary['predicted_high'] ? 'is-danger' : '' ?>"><strong><?= $summary['predicted_high'] ?></strong><span>stations expected at Warning or Danger</span></div>
     <div class="figure"><strong><?= fmt_num($counts['Alerts']) ?></strong><span>alerts raised</span></div>
-    <div class="figure <?= (int) $counts['FailedEmails'] ? 'is-danger' : '' ?>"><strong><?= (int) $counts['PendingEmails'] ?> / <?= (int) $counts['FailedEmails'] ?></strong><span>emails pending / failed</span></div>
+    <div class="figure <?= (int) $counts['FailedEmails'] ? 'is-danger' : '' ?>"><strong><?= (int) $counts['PendingEmails'] ?> / <?= (int) $counts['FailedEmails'] ?></strong><span>Telegram alerts pending / failed</span></div>
 </div>
 
 <div class="grid-3">
