@@ -80,6 +80,8 @@ Open SSMS, connect to your instance (usually `localhost\SQLEXPRESS`) and run the
 4. `database/04_seed.sql`, risk levels, the 10 stations and the demo accounts
    If you prefer `sqlcmd`, add `-I` (the filtered index needs QUOTED_IDENTIFIER ON), e.g.
    `sqlcmd -S localhost\SQLEXPRESS -E -I -i database\01_schema.sql`.
+   Then `database/06_triggers.sql`: an audit trigger on station thresholds and a trigger that blocks
+   promoting any account to Administrator. It keeps all data, so it is also safe on an existing database.
 5. *(optional)* `database/00_create_login.sql`, a SQL login `flood_app` for the app. To use it, enable
    "SQL Server and Windows Authentication mode" (server Properties > Security) and restart the SQL Server service.
    Change the password in the script first.
