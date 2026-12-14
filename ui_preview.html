@@ -1,0 +1,731 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI Preview | FloodSense — Selangor Proactive Flood Risk Decision Support System</title>
+<!-- Visual backup for the supervisor check-in. Uses the real portal stylesheet and bundled Chart.js / Leaflet,
+     with dummy Selangor data. It is NOT connected to SQL Server. Open it from the project root. -->
+<link rel="stylesheet" href="web/public/assets/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="web/public/assets/css/app.css">
+<style>
+    body { padding-top: 46px; }
+    .pv-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; background: #0B1A26; color: #DCE6EA; display: flex; align-items: center; gap: 6px; padding: 6px 12px; flex-wrap: wrap; font: 500 13px/1.2 "Public Sans", system-ui, sans-serif; box-shadow: 0 1px 0 rgba(255,255,255,.08); }
+    .pv-bar b { color: #fff; margin-right: 4px; letter-spacing: .02em; }
+    .pv-bar button { font: inherit; color: #DCE6EA; background: transparent; border: 1px solid #36505F; border-radius: 4px; padding: 6px 10px; cursor: pointer; }
+    .pv-bar button:hover { background: #17303F; }
+    .pv-bar button.on { background: #0D6E7A; border-color: #0D6E7A; color: #fff; }
+    .pv-bar .pv-note { margin-left: auto; color: #8FA6B3; font-size: 12px; }
+    .pv-sub { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 18px; padding-bottom: 12px; border-bottom: 1px dashed var(--line); align-items: center; }
+    .pv-sub .lbl { font-size: .78rem; color: var(--ink-3); text-transform: uppercase; letter-spacing: .06em; margin-right: 4px; }
+    .brand { cursor: pointer; }
+    .sidebar a, .nav-group { cursor: pointer; }
+    .pv-toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 9px 16px; border-radius: 4px; font-size: .88rem; z-index: 1100; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+    .pv-toast[hidden] { display: none; }
+    /* Telegram preview */
+    .tg-phone { background: #DDE7EC; border: 1px solid var(--line); border-radius: 14px; padding: 0; overflow: hidden; max-width: 380px; }
+    .tg-head { background: #2A8BC8; color: #fff; padding: 10px 14px; display: flex; gap: 10px; align-items: center; }
+    .tg-avatar { width: 34px; height: 34px; border-radius: 50%; background: #fff; display: grid; place-items: center; }
+    .tg-head strong { display: block; font-size: .95rem; line-height: 1.1; }
+    .tg-head span { font-size: .75rem; opacity: .85; }
+    .tg-body { padding: 14px 12px 16px; display: grid; gap: 8px; background: #C9D8E0; }
+    .tg-msg { background: #fff; border-radius: 10px 10px 10px 2px; padding: 9px 12px 6px; font-size: .86rem; line-height: 1.45; white-space: pre-wrap; box-shadow: 0 1px 1px rgba(0,0,0,.12); max-width: 96%; }
+    .tg-msg .t { display: block; text-align: right; color: #7A8B96; font-size: .7rem; margin-top: 2px; }
+    .tg-msg a { color: #2A8BC8; }
+    .pbi-fake { height: 330px; border: 1px solid var(--line); border-radius: var(--radius); background: linear-gradient(180deg,#F7F9FA,#ECF1F3); display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 12px; padding: 14px; }
+    .pbi-fake .tile { background: #fff; border: 1px solid var(--line-2); border-radius: 4px; padding: 10px 12px; }
+    .pbi-fake h4 { margin: 0 0 6px; font: 600 .9rem var(--font-display); color: var(--ink-2); }
+    .pbi-fake .kpi { font: 600 2rem var(--font-display); }
+    .pbi-ribbon { display: flex; justify-content: space-between; font-size: .78rem; color: var(--ink-3); margin-bottom: 8px; }
+    @media (max-width: 900px) { .pbi-fake { grid-template-columns: 1fr; height: auto; } .pv-bar .pv-note { display: none; } body { padding-top: 92px; } }
+</style>
+</head>
+<body class="no-shell">
+<div class="pv-bar" id="pv-bar" role="tablist" aria-label="Preview screens"></div>
+<div id="app"></div>
+<div class="pv-toast" id="toast" hidden></div>
+
+<script src="web/public/assets/vendor/chart.umd.js"></script>
+<script src="web/public/assets/vendor/leaflet/leaflet.js"></script>
+<script>
+(function () {
+'use strict';
+
+/* ======================================================================== constants + helpers */
+const APP_NAME = 'FloodSense — Selangor Proactive Flood Risk Decision Support System';
+const NAMES = ['Normal', 'Alert', 'Warning', 'Danger'];
+const MALAY = ['Normal', 'Waspada', 'Amaran', 'Bahaya'];
+const CSSN = ['normal', 'alert', 'warning', 'danger'];
+const COLOR = ['#2E7D4F', '#E3B505', '#E06C00', '#C62828'];
+const e = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const lvlM = (v) => (v == null ? '—' : v.toFixed(2) + ' m');
+const pct = (v, d = 0) => (v == null ? '—' : (v * 100).toFixed(d) + '%');
+const num = (v, d = 0) => (v == null ? '—' : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const p2 = (n) => String(n).padStart(2, '0');
+const NOW = new Date(2026, 10, 19, 5, 0);                       // latest reading: 19 Nov 2026, 05:00
+const at = (dayOffset, h, m = 0) => new Date(2026, 10, 19 + dayOffset, h, m);
+const fdt = (d, long) => (long ? `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}, ${p2(d.getHours())}:${p2(d.getMinutes())}` : `${d.getDate()} ${MON[d.getMonth()]} ${p2(d.getHours())}:${p2(d.getMinutes())}`);
+const hm = (d) => `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+const badge = (l, ms) => (l == null ? '<span class="badge badge-none">No data</span>' : `<span class="badge badge-${CSSN[l]}">${NAMES[l]}${ms ? ` <span class="badge-ms">${MALAY[l]}</span>` : ''}</span>`);
+const classify = (s, v) => (v >= s.danger ? 3 : v >= s.warning ? 2 : v >= s.alert ? 1 : 0);
+
+/* ======================================================================== dummy data: 10 JPS Selangor stations */
+const ST = [
+ { id: 1,  code: 'SGR-TSM', name: 'Sg. Klang at Taman Sri Muda',    river: 'Sungai Klang',     district: 'Petaling',       lat: 3.0285, lng: 101.5360, normal: 2.50,  alert: 4.00,  warning: 4.50,  danger: 5.00,  level: 4.62,  rain24: null,  p: [0.00, 0.03, 0.19, 0.78] },
+ { id: 2,  code: 'SGR-TTD', name: 'Sg. Damansara at TTDI Jaya',     river: 'Sungai Damansara', district: 'Petaling',       lat: 3.0970, lng: 101.5560, normal: 4.50,  alert: 6.00,  warning: 6.40,  danger: 7.00,  level: 6.15,  rain24: 121.4, p: [0.02, 0.26, 0.64, 0.08] },
+ { id: 3,  code: 'SGR-KJG', name: 'Sg. Langat at Kajang',           river: 'Sungai Langat',    district: 'Hulu Langat',    lat: 2.9930, lng: 101.7870, normal: 21.00, alert: 23.00, warning: 23.60, danger: 24.50, level: 21.85, rain24: 22.3,  p: [0.88, 0.11, 0.01, 0.00] },
+ { id: 4,  code: 'SGR-DGL', name: 'Sg. Langat at Dengkil',          river: 'Sungai Langat',    district: 'Sepang',         lat: 2.8590, lng: 101.6780, normal: 4.50,  alert: 6.10,  warning: 6.50,  danger: 7.10,  level: 5.10,  rain24: 30.6,  p: [0.82, 0.16, 0.02, 0.00] },
+ { id: 5,  code: 'SGR-JDR', name: 'Sg. Semenyih at Jenderam Hilir', river: 'Sungai Semenyih',  district: 'Sepang',         lat: 2.8850, lng: 101.7320, normal: 8.50,  alert: 10.50, warning: 11.20, danger: 12.00, level: 9.20,  rain24: 41.0,  p: [0.38, 0.58, 0.04, 0.00] },
+ { id: 6,  code: 'SGR-RTP', name: 'Sg. Selangor at Rantau Panjang', river: 'Sungai Selangor',  district: 'Kuala Selangor', lat: 3.4020, lng: 101.4420, normal: 4.00,  alert: 6.00,  warning: 6.70,  danger: 7.50,  level: 5.42,  rain24: 36.9,  p: [0.79, 0.19, 0.02, 0.00] },
+ { id: 7,  code: 'SGR-AMP', name: 'Sg. Selangor at Ampang Pecah',   river: 'Sungai Selangor',  district: 'Hulu Selangor',  lat: 3.5410, lng: 101.6630, normal: 52.00, alert: 54.00, warning: 55.00, danger: 56.00, level: 52.90, rain24: 18.2,  p: [0.91, 0.08, 0.01, 0.00] },
+ { id: 8,  code: 'SGR-BTP', name: 'Sg. Buloh at Parit Mahang',      river: 'Sungai Buloh',     district: 'Kuala Selangor', lat: 3.2650, lng: 101.3680, normal: 2.00,  alert: 3.20,  warning: 3.60,  danger: 4.00,  level: 3.28,  rain24: 64.2,  p: [0.12, 0.69, 0.17, 0.02] },
+ { id: 9,  code: 'SGR-GMB', name: 'Sg. Gombak at Kg. Padang Balang', river: 'Sungai Gombak',   district: 'Gombak',         lat: 3.2140, lng: 101.6980, normal: 29.00, alert: 31.00, warning: 31.80, danger: 32.50, level: 31.15, rain24: 78.8,  p: [0.20, 0.66, 0.12, 0.02] },
+ { id: 10, code: 'SGR-SKC', name: 'Sg. Bernam at Jambatan SKC',     river: 'Sungai Bernam',    district: 'Sabak Bernam',   lat: 3.7650, lng: 101.1420, normal: 15.00, alert: 17.50, warning: 18.20, danger: 19.00, level: 15.80, rain24: 12.4,  p: [0.93, 0.06, 0.01, 0.00] },
+];
+ST.forEach((s) => {
+    s.state = 'Selangor';
+    s.current = classify(s, s.level);
+    s.predicted = s.p.indexOf(Math.max(...s.p));
+    s.fresh = true;
+    s.time = NOW;
+    s.target = at(0, 11);
+    s.prob = s.predicted === 3 ? s.p[3] : s.p[2] + s.p[3];
+    s.conf = Math.max(...s.p);
+});
+
+/* Taman Sri Muda: simulated storm injected at 22:00 (3 storm hours of 25-50 mm/h) */
+const TSM_LEVEL_24 = [2.71, 2.70, 2.69, 2.69, 2.70, 2.72, 2.73, 2.74, 2.74, 2.75, 2.76, 2.77, 2.78, 2.78, 2.79, 2.80,   // 06:00-21:00 (18 Nov)
+                      2.92, 3.25, 3.71, 4.08, 4.32, 4.46, 4.55, 4.62];                                                    // 22:00-05:00 storm
+const TSM_RAIN_24 = [0, 0, 0, 0, 0.2, 0, 0, 0, 0, 0, 0.2, 0, 0, 0, 0, 0,
+                     38.5, 44.0, 31.2, 18.0, 22.4, 20.1, 16.5, 14.8];
+ST[0].rain24 = TSM_RAIN_24.reduce((a, b) => a + b, 0);
+
+function series(hours) {
+    const out = [];
+    for (let i = -(hours - 1); i <= 0; i++) {
+        const t = new Date(NOW.getTime() + i * 3600e3);
+        let level, rain;
+        if (i > -24) { const k = 23 + i; level = TSM_LEVEL_24[k]; rain = TSM_RAIN_24[k]; }
+        else {
+            const d = Math.abs(i);
+            const bump = Math.max(0, Math.sin(d / 61) * 0.9) * (((Math.floor(d / 61)) % 2) ? 0.6 : 1);   // a few earlier showers
+            level = 2.62 + 0.10 * Math.sin(d / 7) + 0.04 * Math.sin(d / 2.3) + bump * 0.55;
+            rain = ((d * 37) % 29 === 0 || (d * 11) % 53 === 0) ? 2.4 + (d % 5) : (bump > 0.5 && d % 3 === 0 ? 3.2 : 0);
+        }
+        out.push({ t, level: Math.round(level * 100) / 100, rain: Math.round(rain * 10) / 10 });
+    }
+    return out;
+}
+
+/* ======================================================================== port of staff_gauge() / station_card() / prob_bars() */
+function staffGauge(s, height = 168) {
+    const n = s.normal, a = s.alert, w = s.warning, d = s.danger, level = s.level;
+    const predicted = s.fresh ? s.predicted : null;
+    const span = Math.max(d - n, 0.01);
+    let bottom = n - 0.6 * (a - n);
+    let top = d + Math.max(0.35 * span, 0.6 * (d - w));
+    if (level != null) { bottom = Math.min(bottom, level - 0.08 * span); top = Math.max(top, level + 0.08 * span); }
+    const pad = 8, usable = height - 2 * pad;
+    const y = (v) => Math.round((pad + (top - v) / (top - bottom) * usable) * 10) / 10;
+    const bands = [[0, bottom, a], [1, a, w], [2, w, d], [3, d, top]];
+    const label = `Staff gauge. Water level ${level.toFixed(2)} m, ${NAMES[s.current]}.` + (predicted != null ? ` Predicted ${NAMES[predicted]} in 6 hours.` : '');
+    let svg = `<svg class="gauge" viewBox="0 0 100 ${height}" width="100" height="${height}" role="img" aria-label="${e(label)}">`;
+    const wy = y(level);
+    svg += `<rect class="gauge-water" x="0" y="${wy}" width="64" height="${height - pad - wy}"/>`;
+    bands.forEach(([l, lo, hi]) => {
+        svg += `<rect class="band band-${CSSN[l]}" x="24" y="${y(hi)}" width="18" height="${Math.max(0, y(lo) - y(hi))}"><title>${NAMES[l]}${l > 0 ? ' from ' + lo.toFixed(2) + ' m' : ''}</title></rect>`;
+    });
+    const step = span / 8;
+    for (let v = Math.ceil(bottom / step) * step, i = 0; v <= top; v += step, i++) {
+        const ty = y(v);
+        svg += `<line class="gauge-tick" x1="24" x2="${i % 2 ? 30 : 34}" y1="${ty}" y2="${ty}"/>`;
+    }
+    if (predicted != null) {
+        const [, lo, hi] = bands[predicted];
+        const mid = (y(hi) + y(lo)) / 2;
+        svg += `<rect class="gauge-predicted" x="21" y="${y(hi)}" width="24" height="${Math.max(0, y(lo) - y(hi))}"/>`
+            + `<path class="gauge-arrow arrow-${CSSN[predicted]}" d="M6 ${mid - 6} L17 ${mid} L6 ${mid + 6} Z"><title>Predicted in 6 hours: ${NAMES[predicted]}</title></path>`;
+    }
+    svg += `<line class="gauge-level" x1="0" x2="64" y1="${wy}" y2="${wy}"/><text class="gauge-value" x="98" y="${wy + 4}" text-anchor="end">${level.toFixed(2)}</text>`;
+    return svg + '</svg>';
+}
+
+function stationCard(s) {
+    const accent = CSSN[s.fresh ? s.predicted : s.current];
+    return `<article class="station-card accent-${accent}">
+        <div class="station-card-gauge">${staffGauge(s)}</div>
+        <div class="station-card-body">
+            <h3><a href="#" data-act="station" data-id="${s.id}">${e(s.name)}</a></h3>
+            <p class="muted small">${e(s.district)}, ${e(s.state)}</p>
+            <dl class="readout">
+                <div><dt>Now</dt><dd>${lvlM(s.level)} ${badge(s.current)}</dd></div>
+                <div><dt>In 6 hours</dt><dd>${badge(s.predicted)} <span class="muted small">by ${hm(s.target)}</span></dd></div>
+                ${s.predicted >= 2 ? `<div><dt>Confidence</dt><dd>${pct(s.prob)}</dd></div>` : ''}
+                <div><dt>Rain, 24 h</dt><dd>${num(s.rain24, 1)} mm</dd></div>
+            </dl>
+            <p class="stamp">Reading at ${fdt(s.time)}</p>
+        </div></article>`;
+}
+
+function probBars(s) {
+    return '<div class="prob-bars">' + s.p.map((v, l) => `<div class="prob-row"><span>${NAMES[l]}</span><span class="prob-track"><span class="prob-fill fill-${CSSN[l]}" style="width:${(v * 100).toFixed(1)}%"></span></span><span class="num">${pct(v)}</span></div>`).join('') + '</div>';
+}
+
+const ranked = () => ST.slice().sort((a, b) => (b.predicted - a.predicted) || (b.current - a.current) || a.name.localeCompare(b.name));
+
+/* ======================================================================== state */
+const S = {
+    view: 'board', sub: {}, range: 72, flashes: [],
+    regType: 'PUBLIC', stationId: 1, tgTest: false,
+    pending: [
+        { id: 101, name: 'Siti Aminah binti Yusof', email: 'pending.council@floodrisk.local', org: 'MBSA Shah Alam', tg: null, at: at(0, 3, 41) },
+        { id: 102, name: 'Mohd Faizal bin Hamid', email: 'faizal.hamid@bomba.example', org: 'BOMBA Petaling Jaya', tg: '100200344', at: at(-1, 17, 18) },
+    ],
+    approved: [],
+    batches: [
+        { id: 4, type: 'STORM', at: at(0, 5, 0), by: 'JPS Selangor Administrator', from: at(-1, 22), to: at(0, 5), rec: 80, seed: null, synth: 1, v: { mode: 'append', validation: { storm_station: 'SGR-TSM' }, storm_hours: 3 } },
+        { id: 3, type: 'CSV', at: at(-1, 21, 40), by: 'JPS Selangor Administrator', from: at(-1, 9), to: at(-1, 21), rec: 123, seed: null, synth: 0,
+          v: { source: 'manual_csv', filename: 'gauge_log_18Nov.csv', rows_read: 130, accepted: 123, rejected: 7,
+               rejected_by_reason: { 'Unknown or inactive StationCode': 3, 'WaterLevelM must be a number from -1 to 120': 2, 'Duplicate station and time inside the file': 1, 'A reading for this station and time already exists': 1 },
+               rejected_examples: [{ row: 14, reason: 'Unknown or inactive StationCode', data: 'SGR-KLG,2026-11-18 10:00,0.0,3.05' }, { row: 15, reason: 'Unknown or inactive StationCode', data: 'SGR-KLG,2026-11-18 11:00,0.4,3.07' }, { row: 38, reason: 'WaterLevelM must be a number from -1 to 120', data: 'SGR-TTD,2026-11-18 12:00,0.0,n/a' }, { row: 61, reason: 'Duplicate station and time inside the file', data: 'SGR-BTP,2026-11-18 15:00,0.0,2.41' }] } },
+        { id: 2, type: 'APPEND', at: at(-1, 9, 0), by: 'Scheduled task', from: at(-2, 15), to: at(-1, 8), rec: 180, seed: null, synth: 1, v: { mode: 'catch_up' } },
+        { id: 1, type: 'FULL', at: at(-2, 14, 5), by: 'JPS Selangor Administrator', from: new Date(2024, 10, 17, 15), to: at(-2, 14), rec: 175200, seed: 42, synth: 1, v: { mode: 'full', validation_totals: { spikes_removed: 1642, level_gaps_filled: 1642, rain_invalid_removed: 405 } } },
+    ],
+    nextBatch: 5,
+};
+
+function flash(type, msg) { S.flashes.push([type, msg]); }
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, 2600); }
+
+/* ======================================================================== shell: header, sidebar, footer */
+const USERS = {
+    PUBLIC: { name: 'Demo Resident', role: 'Public', unread: 2 },
+    ADMIN: { name: 'JPS Selangor Administrator', role: 'JPS Administrator', unread: 0 },
+    AUTHORITY: { name: 'BOMBA Selangor Duty Officer', role: 'Authority', unread: 0 },
+};
+const NAV = {
+    ADMIN: { Monitor: [['dashboard', 'Risk dashboard', 'dashboard'], ['board', 'Station board', 'board'], ['x', 'Predictions', 'x1'], ['x', 'Overview', 'x2']],
+             Manage: [['users', 'Users', 'users'], ['x', 'Stations', 'x3'], ['data', 'Flood data', 'data'], ['x', 'Models', 'x4'], ['alerts', 'Alerts & Telegram Bot', 'alerts'], ['x', 'Reports', 'x5'], ['x', 'System log', 'x6']],
+             You: [['x', 'Notifications', 'x7'], ['account', 'Account', 'account']] },
+    AUTHORITY: { Monitor: [['dashboard', 'Risk dashboard', 'dashboard'], ['board', 'Station board', 'board'], ['x', 'Predictions', 'x1'], ['x', 'Alert history', 'x8'], ['x', 'Reports', 'x5']],
+                 You: [['x', 'Notifications', 'x7'], ['account', 'Account', 'account']] },
+    PUBLIC: { Monitor: [['x', 'My stations', 'x9'], ['x', 'Choose stations', 'x10'], ['board', 'All stations', 'board']],
+              You: [['notif', 'Notifications', 'notif'], ['account', 'Account', 'account']] },
+};
+const VIEW_NAV = { board: 'board', station: 'board', account: 'account', users: 'users', data: 'data', alerts: 'alerts', notif: 'notif', dashboard: 'dashboard', register: '' };
+
+function topbar(role) {
+    const [main, tag] = APP_NAME.split('—').map((x) => x.trim());
+    const u = role ? USERS[role] : null;
+    const right = u
+        ? `<a class="bell${u.unread ? ' has-unread' : ''}" href="#" data-act="view" data-v="notif">Notifications${u.unread ? ` <span class="count">${u.unread}</span>` : ''}</a>
+           <span class="who">${e(u.name)} <span class="muted">(${e(u.role)})</span></span>
+           <button class="btn btn-quiet btn-small" type="button" data-act="toast" data-m="Sign out is disabled in the preview">Sign out</button>`
+        : `<a href="#" data-act="toast" data-m="Sign-in page is not part of the six showcase screens">Sign in</a>
+           <a class="btn btn-small" href="#" data-act="view" data-v="register">Create account</a>`;
+    return `<p class="synthetic-strip">Demonstration system: every river and rain reading here is synthetic, calibrated to JPS thresholds.
+        For real conditions use <a href="https://publicinfobanjir.water.gov.my" target="_blank" rel="noopener">Public InfoBanjir</a>.</p>
+    <header class="topbar">
+        <a class="brand" href="#" data-act="view" data-v="${role ? { PUBLIC: 'account', ADMIN: 'dashboard', AUTHORITY: 'dashboard' }[role] : 'board'}">
+            <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect x="12" y="2" width="8" height="28" fill="currentColor"/><rect x="12" y="2" width="8" height="7" fill="#C62828"/><rect x="12" y="9" width="8" height="6" fill="#E06C00"/><rect x="0" y="20" width="32" height="12" fill="#0D6E7A" opacity=".8"/></svg>
+            <span>${e(main)}</span><small class="brand-tagline">${e(tag)}</small>
+        </a>
+        <div class="topbar-right">${right}</div>
+    </header>`;
+}
+
+function sidebar(role, active) {
+    const groups = NAV[role];
+    return '<nav class="sidebar" aria-label="Main">' + Object.keys(groups).map((g) => `<p class="nav-group">${e(g)}</p><ul>` + groups[g].map(([v, label, key]) =>
+        `<li><a ${v === 'x' ? 'data-act="toast" data-m="Not part of this preview (works in the live portal)"' : `data-act="view" data-v="${v}"`} href="#"${key === active ? ' class="active" aria-current="page"' : ''}>${e(label)}</a></li>`).join('') + '</ul>').join('') + '</nav>';
+}
+
+function shell(role, view, inner) {
+    document.body.className = role ? 'has-shell' : 'no-shell';
+    const fl = S.flashes.splice(0).map(([t, m]) => `<div class="flash flash-${t}" role="status">${e(m)}</div>`).join('');
+    return topbar(role) + `<div class="shell">${role ? sidebar(role, VIEW_NAV[view]) : ''}<main id="main" class="main${view === 'register' ? '' : ''}">${fl}${inner}</main></div>
+    <footer class="site-footer"><p>FloodSense, a final year project prototype. Water-level statuses follow the JPS thresholds: Normal, Alert (Waspada), Warning (Amaran) and Danger (Bahaya).</p></footer>`;
+}
+
+function subTabs(key, items, cur) {
+    return `<div class="pv-sub"><span class="lbl">View</span>` + items.map(([v, label]) => `<button class="btn btn-small ${v === cur ? '' : 'btn-quiet'}" data-act="sub" data-k="${key}" data-v="${v}">${e(label)}</button>`).join('') + '</div>';
+}
+
+/* ======================================================================== screen 1: public board + station detail */
+function viewBoard() {
+    const list = ranked();
+    const high = list.filter((s) => s.predicted >= 2);
+    return `<div class="page-head"><div>
+        <p class="lede"><b>${high.length} of ${list.length} stations</b> are expected to reach Warning or Danger in the next 6 hours.</p>
+        <p>Selangor river stations, latest reading ${fdt(NOW, true)}. Stations most at risk are listed first.</p></div>
+        <div class="actions"><a class="btn" href="#" data-act="view" data-v="register">Get Telegram alerts for your area</a></div></div>
+    <div class="flash flash-warning" role="alert">Expected to reach Warning or Danger: ${high.map((s) => `<a href="#" data-act="station" data-id="${s.id}">${e(s.name)}</a> (${NAMES[s.predicted]})`).join(', ')}</div>
+    <p class="gauge-legend"><span class="lg-water">River water</span><span class="lg-level">Current level</span><span class="lg-pred">Level expected in 6 hours</span></p>
+    <section class="station-board" aria-label="Stations">${list.map(stationCard).join('')}</section>
+    <section class="panel" style="margin-top:20px"><div class="panel-head"><h2>Where the stations are (Selangor)</h2><span class="muted small">Colour shows the level expected in 6 hours</span></div>
+        <div class="map" id="map-main"></div></section>`;
+}
+
+function viewStation() {
+    const s = ST.find((x) => x.id === S.stationId) || ST[0];
+    const ranges = { 72: '3 days', 168: '7 days', 720: '30 days' };
+    const isTSM = s.id === 1;
+    const preds = isTSM ? [
+        [at(0, 5), at(0, 11), 3, null], [at(0, 4), at(0, 10), 2, null], [at(0, 3), at(0, 9), 2, null], [at(0, 2), at(0, 8), 2, null], [at(0, 1), at(0, 7), 1, null], [at(0, 0), at(0, 6), 1, null],
+        [at(-1, 23), at(0, 5), 1, 2], [at(-1, 22), at(0, 4), 0, 2], [at(-1, 21), at(0, 3), 0, 1], [at(-1, 20), at(0, 2), 0, 1], [at(-1, 19), at(0, 1), 0, 1], [at(-1, 18), at(0, 0), 0, 0],
+    ] : [[at(0, 5), at(0, 11), s.predicted, null], [at(0, 4), at(0, 10), s.predicted, null], [at(0, 3), at(0, 9), Math.max(0, s.predicted - (s.predicted > 1 ? 1 : 0)), null], [at(-1, 23), at(0, 5), s.current, s.current], [at(-1, 22), at(0, 4), s.current, s.current]];
+    const alerts = isTSM ? [[at(0, 5, 2), 3, at(0, 11), 0.78], [at(0, 3, 2), 2, at(0, 9), 0.69]] : (s.predicted >= 2 ? [[at(0, 5, 2), s.predicted, at(0, 11), s.prob]] : []);
+    return `<div class="page-head"><div><h1>${e(s.name)}</h1>
+        <p>${e(s.river)}, ${e(s.district)}, Selangor. Station code ${e(s.code)}.</p></div>
+        <div class="actions"><a class="btn" href="#" data-act="view" data-v="register">Get Telegram alerts for this station</a>
+        <a class="btn btn-quiet" href="#" data-act="view" data-v="board">&larr; All stations</a></div></div>
+    <section class="panel station-hero">
+        <div>${staffGauge(s, 200)}</div>
+        <div><h2>Now: ${lvlM(s.level)} ${badge(s.current, true)}</h2>
+            <p class="muted">Reading at ${fdt(s.time, true)}. Rain in the last 24 hours: ${num(s.rain24, 1)} mm.</p>
+            <dl class="thresholds">
+                <div class="t-normal"><dt>Normal</dt><dd>${lvlM(s.normal)}</dd></div><div class="t-alert"><dt>Alert (Waspada)</dt><dd>${lvlM(s.alert)}</dd></div>
+                <div class="t-warning"><dt>Warning (Amaran)</dt><dd>${lvlM(s.warning)}</dd></div><div class="t-danger"><dt>Danger (Bahaya)</dt><dd>${lvlM(s.danger)}</dd></div>
+            </dl></div>
+        <div><h2>In 6 hours: ${badge(s.predicted, true)}</h2>
+            <p class="muted small">Expected around ${fdt(s.target, true)}. How likely each level is:</p>${probBars(s)}</div>
+    </section>
+    <section class="panel"><div class="panel-head"><h2>Hydrograph and hyetograph</h2>
+        <nav class="actions" aria-label="Time range">${Object.keys(ranges).map((h) => `<a class="btn btn-small ${+h === S.range ? '' : 'btn-quiet'}" href="#" data-act="range" data-h="${h}">${ranges[h]}</a>`).join('')}</nav></div>
+        <div class="chart-box tall"><canvas id="chart-station" aria-label="Water level and rainfall chart"></canvas></div></section>
+    <div class="grid-2">
+        <section class="panel"><h2>Recent predictions</h2><div class="table-wrap"><table class="data"><thead><tr><th>Made at</th><th>For</th><th>Predicted</th><th>Actual</th></tr></thead><tbody>
+            ${preds.map(([m, f, pr, ac]) => `<tr><td class="nowrap">${fdt(m)}</td><td class="nowrap">${fdt(f)}</td><td>${badge(pr)}</td><td>${ac == null ? '<span class="muted small">Not yet</span>' : badge(ac)}</td></tr>`).join('')}</tbody></table></div></section>
+        <section class="panel"><h2>Recent alerts</h2>${alerts.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Raised</th><th>Level</th><th>Expected at</th><th class="num">Confidence</th></tr></thead><tbody>
+            ${alerts.map(([r, l, t, c]) => `<tr><td class="nowrap">${fdt(r)}</td><td>${badge(l)}</td><td class="nowrap">${fdt(t)}</td><td class="num">${pct(c)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No alerts have been raised for this station.</p>'}</section>
+    </div>`;
+}
+
+/* ======================================================================== screen 2: register + account */
+function viewRegister() {
+    const auth = S.regType === 'AUTHORITY';
+    return `<div style="max-width:760px"><h1>Create an account</h1>
+    <p class="muted">Follow the Selangor river stations near you. When the model expects one of them to reach Warning or Danger within 6 hours, you get an instant Telegram Bot alert and a notification here.</p>
+    <form class="panel" data-form="register">
+        <fieldset><legend>I am registering as</legend>
+            <label class="check"><input type="radio" name="account_type" value="PUBLIC" ${auth ? '' : 'checked'}><span>Public Resident <span class="hint">Instant access. Follow stations and get alerts.</span></span></label>
+            <label class="check" style="margin-top:8px"><input type="radio" name="account_type" value="AUTHORITY" ${auth ? 'checked' : ''}><span>Authority Officer (BOMBA / Local Council) <span class="hint">Gets priority alerts for every Selangor station. Needs approval from a JPS administrator before you can sign in.</span></span></label>
+        </fieldset>
+        <div class="field-row">
+            <div class="field"><label for="r-name">Full name</label><input id="r-name" type="text" value="${auth ? 'Mohd Faizal bin Hamid' : 'Nur Aisyah binti Rahman'}" required></div>
+            <div class="field"><label for="r-email">Email</label><input id="r-email" type="email" value="${auth ? 'faizal.hamid@bomba.example' : 'aisyah.rahman@example.my'}" required></div>
+        </div>
+        ${auth ? `<div class="field" style="max-width:420px"><label for="r-org">Organisation <span class="hint">Required for Authority officers, e.g. BOMBA Selangor or MBSA Shah Alam</span></label><input id="r-org" type="text" value="BOMBA Petaling Jaya" required></div>` : ''}
+        <div class="field-row">
+            <div class="field"><label for="r-pw">Password <span class="hint">At least 8 characters with a letter and a number</span></label><input id="r-pw" type="password" value="Demo12345"></div>
+            <div class="field"><label for="r-pw2">Repeat password</label><input id="r-pw2" type="password" value="Demo12345"></div>
+        </div>
+        <div class="field-row">
+            <div class="field"><label for="r-phone">Phone <span class="hint">Optional</span></label><input id="r-phone" type="tel" value="+60 12-345 6789"></div>
+            <div class="field"><label for="r-tg">Telegram Chat ID <span class="hint">Optional now. Message @FloodSenseSelangorBot and @userinfobot to find yours. You can add it later in Account.</span></label><input id="r-tg" type="text" inputmode="numeric" placeholder="e.g. 100200302" value="100200344"></div>
+        </div>
+        ${auth ? '<p class="note">Authority officers are alerted about every station, so there is nothing to choose here. Your account stays pending until JPS Selangor approves it.</p>'
+               : `<fieldset><legend>Stations to follow</legend><div class="station-picks">${ST.map((s) => `<label class="check"><input type="checkbox" ${['SGR-TSM', 'SGR-TTD'].includes(s.code) ? 'checked' : ''}><span>${e(s.name)}<span class="hint">${e(s.district)}, Selangor</span></span></label>`).join('')}</div></fieldset>`}
+        <button class="btn" type="submit">${auth ? 'Request Authority account' : 'Create account'}</button>
+    </form></div>`;
+}
+
+function viewAccount() {
+    return `<div class="page-head"><div><h1>Account</h1><p>resident@floodrisk.local, Public</p></div></div>
+    <div class="grid-2">
+        <form class="panel" data-form="profile"><h2>Profile and alerts</h2>
+            <div class="field"><label for="a-name">Full name</label><input id="a-name" type="text" value="Demo Resident" required></div>
+            <div class="field"><label for="a-phone">Phone</label><input id="a-phone" type="tel" value=""></div>
+            <div class="field"><label for="a-tg">Telegram Chat ID <span class="hint">Open Telegram, message <b>@FloodSenseSelangorBot</b> and press Start, then message @userinfobot to see your numeric ID.</span></label>
+                <input id="a-tg" type="text" inputmode="numeric" value="100200302"><span class="hint">Linked. Alerts go to chat 100200302.</span></div>
+            <div class="field"><label class="check"><input type="checkbox" checked><span>Send me instant Telegram Bot alerts when a followed station is predicted to reach Warning or Danger (6h ahead)
+                <span class="hint">Notifications still appear in the portal when this is off.</span></span></label></div>
+            <button class="btn" type="submit">Save profile</button></form>
+        <form class="panel" data-form="password"><h2>Change password</h2>
+            <div class="field"><label>Current password</label><input type="password" value="Public@123"></div>
+            <div class="field"><label>New password <span class="hint">At least 8 characters with a letter and a number</span></label><input type="password"></div>
+            <div class="field"><label>Repeat new password</label><input type="password"></div>
+            <button class="btn" type="submit">Change password</button></form>
+    </div>
+    <section class="panel" style="margin-top:20px"><h2>Stations you follow</h2><p class="muted small">Alerts are sent for these stations.</p>
+        <p><a href="#" data-act="station" data-id="1">Sg. Klang at Taman Sri Muda</a> &middot; <a href="#" data-act="station" data-id="2">Sg. Damansara at TTDI Jaya</a></p></section>`;
+}
+
+/* ======================================================================== screen 3: JPS admin users */
+const USER_ROWS = [
+    { name: 'JPS Selangor Administrator', email: 'admin@floodrisk.local', role: 'ADMIN', org: 'JPS Selangor', tg: false, subs: 0, last: at(0, 4, 55), self: true },
+    { name: 'JPS Selangor Admin (Duty Officer)', email: 'jps.admin2@floodrisk.local', role: 'ADMIN', org: 'JPS Selangor', tg: false, subs: 0, last: at(-1, 16, 20) },
+    { name: 'BOMBA Selangor Duty Officer', email: 'officer@floodrisk.local', role: 'AUTHORITY', org: 'BOMBA Selangor', tg: true, subs: 0, last: at(0, 4, 31) },
+    { name: 'Demo Resident', email: 'resident@floodrisk.local', role: 'PUBLIC', tg: true, subs: 2, last: at(0, 3, 12) },
+    { name: 'Nurul Huda binti Razak', email: 'nurul.huda@example.my', role: 'PUBLIC', tg: true, subs: 3, last: at(-2, 20, 44) },
+    { name: 'Tan Wei Ming', email: 'weiming.tan@example.my', role: 'PUBLIC', tg: false, subs: 1, last: at(-4, 9, 3) },
+    { name: 'Aiman Zulkifli', email: 'aiman.z@example.my', role: 'PUBLIC', tg: true, subs: 2, last: at(-1, 21, 10) },
+];
+const ROLE_LABEL = { ADMIN: 'JPS Administrator', AUTHORITY: 'Authority', PUBLIC: 'Public' };
+
+function viewUsers() {
+    const approved = S.approved.map((p) => ({ name: p.name, email: p.email, role: 'AUTHORITY', org: p.org, tg: !!p.tg, subs: 0, last: null }));
+    const rows = USER_ROWS.concat(approved);
+    return `<div class="page-head"><div><h1>Users</h1><p>${rows.length + S.pending.length} accounts. Residents register themselves; BOMBA and local council officers register as Authority and wait here for JPS approval.</p></div></div>
+    <section class="panel" style="border-left:5px solid var(--alert)">
+        <div class="panel-head"><h2>Authority accounts awaiting approval</h2><span class="badge ${S.pending.length ? 'badge-alert' : 'badge-none'}">${S.pending.length} pending</span></div>
+        ${S.pending.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Applicant</th><th>Organisation</th><th>Telegram</th><th>Requested</th><th>Status</th><th>Decision</th></tr></thead><tbody>
+        ${S.pending.map((u) => `<tr style="background:var(--alert-bg)"><td><strong>${e(u.name)}</strong><br><span class="muted small">${e(u.email)}</span></td><td>${e(u.org)}</td>
+            <td class="small">${u.tg ? e(u.tg) : '<span class="muted">Not linked</span>'}</td><td class="nowrap small">${fdt(u.at, true)}</td>
+            <td><span class="badge badge-alert">Pending JPS Approval</span></td>
+            <td><div class="actions"><button class="btn btn-small" data-act="approve" data-id="${u.id}">Approve Authority</button><button class="btn btn-small btn-quiet" data-act="reject" data-id="${u.id}">Reject</button></div></td></tr>`).join('')}</tbody></table></div>`
+            : '<p class="muted">No Authority registrations are waiting for approval.</p>'}
+    </section>
+    <form class="filters panel" data-form="noop"><div class="field"><label>Search</label><input type="text" placeholder="Name or email"></div>
+        <div class="field"><label>Role</label><select><option>All roles</option><option>JPS Administrator</option><option>Authority</option><option>Public</option></select></div><button class="btn" type="submit">Search</button></form>
+    <section class="panel table-wrap"><table class="data"><thead><tr><th>Name</th><th>Role</th><th>Status</th><th class="num">Stations followed</th><th>Last sign-in</th><th>Actions</th></tr></thead><tbody>
+    ${rows.map((u) => `<tr><td>${e(u.name)}${u.self ? ' <span class="badge badge-none">You</span>' : ''}<br><span class="muted small">${e(u.email)}${u.org ? ', ' + e(u.org) : ''}</span></td>
+        <td>${ROLE_LABEL[u.role]}${u.role === 'ADMIN' ? '<br><span class="muted small">Pre-seeded in SQL Server</span>' : ''}</td>
+        <td><span class="badge badge-normal">Active</span><br><span class="muted small">${u.tg ? 'Telegram on' : 'No Telegram ID'}</span></td>
+        <td class="num">${u.role === 'PUBLIC' ? u.subs : '<span class="muted small">All (priority)</span>'}</td><td class="nowrap small">${u.last ? fdt(u.last, true) : '—'}</td>
+        <td>${u.self ? '' : `<div class="actions">${u.role !== 'ADMIN' ? '<button class="btn btn-small btn-quiet" data-act="toast" data-m="Deactivate (works in the live portal)">Deactivate</button>' : ''}<button class="btn btn-small btn-quiet" data-act="toast" data-m="Reset password (works in the live portal)">Reset password</button>${u.role !== 'ADMIN' ? '<button class="btn btn-small btn-danger" data-act="toast" data-m="Delete (works in the live portal)">Delete</button>' : ''}</div>`}</td></tr>`).join('')}
+    </tbody></table></section>
+    <p class="note">JPS administrator accounts are created in SQL Server (see <code>database/04_seed.sql</code>), not in the portal.</p>`;
+}
+
+/* ======================================================================== screen 4: flood data + CSV fallback */
+function viewData() {
+    const total = S.batches.reduce((a, b) => a + b.rec, 0);
+    const share = [[0, 0.9379], [1, 0.0453], [2, 0.0104], [3, 0.0064]];
+    return `<div class="page-head"><div><h1>Flood data</h1><p>Hourly rainfall and river levels for the Selangor stations. The simulated feed follows each station's JPS thresholds and the monsoon seasons (every simulated record is marked synthetic); if the feed is unavailable, upload readings as a CSV instead.</p></div></div>
+    <div class="figures"><div class="figure"><strong>${num(total)}</strong><span>hourly readings</span></div>
+        <div class="figure"><strong>10</strong><span>stations with data</span></div><div class="figure"><strong>731</strong><span>days covered</span></div>
+        ${share.map(([l, v]) => `<div class="figure"><strong>${pct(v, 1)}</strong><span>of hours at ${NAMES[l]}</span></div>`).join('')}</div>
+    <div class="grid-2">
+        <form class="panel" data-form="noop-busy"><h2>Generate full dataset</h2>
+            <div class="field-row"><div class="field"><label>Days</label><input type="number" value="730"></div><div class="field"><label>Random seed</label><input type="number" value="42"></div></div>
+            <p class="hint">730 days &times; 10 stations = 175,200 readings. The same seed gives the same data.</p>
+            <div class="field"><label class="check"><input type="checkbox" checked><span>Then train the models, activate Random Forest and run predictions</span></label></div>
+            <div class="field"><label class="check"><input type="checkbox"><span>I understand that existing readings, predictions and alerts will be deleted</span></label></div>
+            <button class="btn btn-danger" type="submit">Generate dataset</button></form>
+        <form class="panel" data-form="noop-busy"><h2>Add hours</h2><p class="muted small">Continues the series from the last reading, as if new telemetry had arrived.</p>
+            <div class="field"><label>Hours to add</label><input type="number" value="3"></div>
+            <div class="field"><label>Inject a storm at <span class="hint">Optional. Heavy rain at the start of the period, for testing alerts.</span></label><select><option>No storm</option>${ST.map((s) => `<option${s.id === 1 ? ' selected' : ''}>${e(s.name)}</option>`).join('')}</select></div>
+            <div class="field"><label>Storm length (hours)</label><input type="number" value="3"></div>
+            <div class="field"><label class="check"><input type="checkbox" checked><span>Then predict, raise alerts and send Telegram Bot alerts</span></label></div>
+            <button class="btn" type="submit">Add hours</button></form>
+        <form class="panel" data-form="noop-busy"><h2>Catch up to now</h2><p class="muted small">Adds every missing hour between the last reading and the current time (up to 7 days), then predicts and raises alerts. The scheduled task does this every hour.</p>
+            <button class="btn btn-secondary" type="submit">Catch up</button></form>
+        <form class="panel" data-form="csv"><h2>Manual CSV Import Fallback</h2>
+            <p class="muted small">Use this when the simulated feed or a sensor link is down. Upload a CSV with this header row:</p>
+            <p><code>StationCode,ReadingTime,RainfallMM,WaterLevelM</code></p>
+            <div class="field"><label for="csv_file">CSV file <span class="hint">Hourly readings, e.g. <code>SGR-TSM,2026-11-19 05:00,12.5,4.62</code>. Up to 5 MB / 20,000 rows.</span></label>
+                <input id="csv_file" type="file" accept=".csv,text/csv"></div>
+            <div class="field"><label class="check"><input type="checkbox" checked><span>Then predict, raise alerts and send Telegram Bot alerts</span></label></div>
+            <p class="hint">Every row is checked: known station, hourly time, rainfall 0-300 mm, level in range, and no duplicate of an existing reading. Accepted rows load as real (non-synthetic) data; rejected rows are listed in the Ingestion Log below.</p>
+            <div class="actions"><button class="btn" type="submit">Validate and import</button><button class="btn btn-quiet" type="button" data-act="sample">Download a sample CSV to try</button></div></form>
+    </div>
+    <section class="panel table-wrap" style="margin-top:20px"><h2>Data batches / Ingestion log</h2>
+        <table class="data"><thead><tr><th>Batch</th><th>Type</th><th>Created</th><th>Period</th><th class="num">Accepted</th><th class="num">Rejected</th><th>Validation</th></tr></thead><tbody>
+        ${S.batches.map((b) => `<tr${b.fresh ? ' style="background:var(--alert-bg)"' : ''}><td>#${b.id}</td>
+            <td>${b.type === 'CSV' ? '<span class="badge badge-alert">CSV import</span><br><span class="muted small">real data</span>' : b.type[0] + b.type.slice(1).toLowerCase()}</td>
+            <td class="nowrap">${fdt(b.at, true)}<br><span class="muted small">${e(b.by)}</span></td>
+            <td class="nowrap small">${fdt(b.from, true)}<br>${fdt(b.to, true)}</td>
+            <td class="num">${num(b.rec)}</td>
+            <td class="num">${b.type === 'CSV' ? (b.v.rejected ? `<strong>${b.v.rejected}</strong>` : '0') : '<span class="muted">n/a</span>'}</td>
+            <td><details><summary class="small">${b.type === 'CSV' ? e(b.v.filename) : 'Show'}</summary>
+                ${b.type === 'CSV' && b.v.rejected_by_reason && Object.keys(b.v.rejected_by_reason).length ? `<ul class="small">${Object.entries(b.v.rejected_by_reason).map(([r, c]) => `<li>${c} &times; ${e(r)}</li>`).join('')}</ul>` : ''}
+                <pre>${e(JSON.stringify(b.v, null, 2))}</pre></details></td></tr>`).join('')}
+        </tbody></table></section>`;
+}
+
+/* client-side mirror of import_readings_csv() so the demo reacts to a real file */
+function runCsv(text, filename) {
+    const lines = text.replace(/^﻿/, '').split(/\r?\n/);
+    const header = (lines.shift() || '').split(',').map((h) => h.trim().toLowerCase());
+    if (header.join(',') !== 'stationcode,readingtime,rainfallmm,waterlevelm') return { error: 'The first row must be exactly: StationCode,ReadingTime,RainfallMM,WaterLevelM' };
+    const reasons = {}, samples = [], seen = new Set(); let acc = 0, rej = 0, read = 0, row = 1, lo = null, hi = null;
+    const bad = (r, n, raw) => { reasons[r] = (reasons[r] || 0) + 1; rej++; if (samples.length < 25) samples.push({ row: n, reason: r, data: raw }); };
+    lines.forEach((line) => {
+        row++; if (!line.trim()) return; read++;
+        const c = line.split(',').map((x) => x.trim());
+        if (c.length !== 4) return bad('Wrong number of columns', row, line);
+        const st = ST.find((s) => s.code === c[0].toUpperCase());
+        if (!st) return bad('Unknown or inactive StationCode', row, line);
+        const m = c[1].match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/);
+        if (!m) return bad('ReadingTime is not YYYY-MM-DD HH:MM', row, line);
+        if (m[5] !== '00' || (m[6] && m[6] !== '00')) return bad('ReadingTime must be on the hour', row, line);
+        const t = new Date(+m[1], +m[2] - 1, +m[3], +m[4]);
+        if (t > new Date(NOW.getTime() + 3600e3)) return bad('ReadingTime is in the future', row, line);
+        if (c[2] === '' || isNaN(+c[2]) || +c[2] < 0 || +c[2] > 300) return bad('RainfallMM must be a number from 0 to 300', row, line);
+        if (c[3] === '' || isNaN(+c[3]) || +c[3] < -1 || +c[3] > 120) return bad('WaterLevelM must be a number from -1 to 120', row, line);
+        const k = st.code + '|' + t.getTime();
+        if (seen.has(k)) return bad('Duplicate station and time inside the file', row, line);
+        seen.add(k); acc++; lo = lo && lo < t ? lo : t; hi = hi && hi > t ? hi : t;
+    });
+    return { filename, read, acc, rej, reasons, samples, lo: lo || NOW, hi: hi || NOW };
+}
+
+function sampleCsv() {
+    const rows = ['StationCode,ReadingTime,RainfallMM,WaterLevelM'];
+    const good = [['SGR-TSM', '2026-11-19 03:00', '18.0', '4.46'], ['SGR-TSM', '2026-11-19 04:00', '22.4', '4.55'], ['SGR-TSM', '2026-11-19 05:00', '20.1', '4.62'],
+                  ['SGR-TTD', '2026-11-19 03:00', '9.5', '5.98'], ['SGR-TTD', '2026-11-19 04:00', '11.2', '6.07'], ['SGR-TTD', '2026-11-19 05:00', '12.6', '6.15'],
+                  ['SGR-GMB', '2026-11-19 04:00', '6.1', '31.08'], ['SGR-GMB', '2026-11-19 05:00', '7.0', '31.15'], ['SGR-BTP', '2026-11-19 05:00', '4.4', '3.28']];
+    good.forEach((r) => rows.push(r.join(',')));
+    rows.push('SGR-KLG,2026-11-19 05:00,0.0,3.05', 'SGR-TTD,2026-11-19 05:30,1.0,6.15', 'SGR-DGL,2026-11-19 05:00,-4,5.10', 'SGR-TSM,2026-11-19 05:00,20.1,4.62');
+    return rows.join('\n') + '\n';
+}
+
+/* ======================================================================== screen 5: alerts & Telegram + resident notifications */
+const TG_ALERT = `\u{1F6A8} DANGER expected in about 6 hours
+Sg. Klang at Taman Sri Muda
+Petaling, Selangor
+Around 19 Nov 11:00, confidence 78%
+
+The model predicts that Sungai Klang at Sg. Klang at Taman Sri Muda (Petaling, Selangor) will reach DANGER (Bahaya) level around 19 Nov 2026, 11:00. Confidence: 78%. Latest reading: 4.62 m (Warning) at 05:00. Follow instructions from the authorities.
+
+Station page: http://localhost:8000/station.php?id=1
+
+FloodSense is a student prototype running on synthetic data. For official river levels see publicinfobanjir.water.gov.my.`;
+const TG_TEST = `✅ FloodSense test alert
+Telegram Bot delivery is working for the Selangor flood risk system.
+Sent 19 Nov 2026 05:14.`;
+
+function tgPhone(msgs, title) {
+    return `<div class="tg-phone" aria-label="${e(title)}"><div class="tg-head"><div class="tg-avatar"><svg viewBox="0 0 32 32" width="22" height="22"><rect x="12" y="2" width="8" height="28" fill="#14293A"/><rect x="12" y="2" width="8" height="7" fill="#C62828"/><rect x="12" y="9" width="8" height="6" fill="#E06C00"/><rect x="0" y="20" width="32" height="12" fill="#0D6E7A" opacity=".8"/></svg></div>
+        <div><strong>FloodSense Selangor Bot</strong><span>bot</span></div></div>
+        <div class="tg-body">${msgs.map(([t, time]) => `<div class="tg-msg">${e(t).replace(/(http:\/\/localhost:8000\/station\.php\?id=1)/, '<a href="#" data-act="station" data-id="1">$1</a>')}<span class="t">${time}</span></div>`).join('')}</div></div>`;
+}
+
+const NLOG = [
+    { at: at(0, 5, 2), who: 'BOMBA Selangor Duty Officer', chat: '100200301', role: 'Authority', pri: 1, st: 'Sg. Klang at Taman Sri Muda', lv: 3, ts: 'SENT', att: 1, read: 0 },
+    { at: at(0, 5, 2), who: 'Demo Resident', chat: '100200302', role: 'Public', pri: 0, st: 'Sg. Klang at Taman Sri Muda', lv: 3, ts: 'SENT', att: 1, read: 0 },
+    { at: at(0, 5, 2), who: 'BOMBA Selangor Duty Officer', chat: '100200301', role: 'Authority', pri: 1, st: 'Sg. Damansara at TTDI Jaya', lv: 2, ts: 'SENT', att: 1, read: 0 },
+    { at: at(0, 5, 2), who: 'Demo Resident', chat: '100200302', role: 'Public', pri: 0, st: 'Sg. Damansara at TTDI Jaya', lv: 2, ts: 'SENT', att: 1, read: 0 },
+    { at: at(0, 5, 2), who: 'Nurul Huda binti Razak', chat: '100200317', role: 'Public', pri: 0, st: 'Sg. Klang at Taman Sri Muda', lv: 3, ts: 'FAILED', att: 3, read: 0, err: 'Telegram refused the message: Forbidden: bot was blocked by the user' },
+    { at: at(0, 5, 3), who: 'Aiman Zulkifli', chat: '100200326', role: 'Public', pri: 0, st: 'Sg. Damansara at TTDI Jaya', lv: 2, ts: 'PENDING', att: 0, read: 0 },
+    { at: at(0, 3, 2), who: 'BOMBA Selangor Duty Officer', chat: '100200301', role: 'Authority', pri: 1, st: 'Sg. Klang at Taman Sri Muda', lv: 2, ts: 'SENT', att: 1, read: 1 },
+    { at: at(0, 3, 2), who: 'Demo Resident', chat: '100200302', role: 'Public', pri: 0, st: 'Sg. Klang at Taman Sri Muda', lv: 2, ts: 'SENT', att: 1, read: 1 },
+    { at: at(0, 3, 2), who: 'Tan Wei Ming', chat: null, role: 'Public', pri: 0, st: 'Sg. Klang at Taman Sri Muda', lv: 2, ts: 'SKIPPED', att: 0, read: 1, err: 'No Telegram Chat ID linked to this account' },
+    { at: at(-2, 15, 2), who: 'BOMBA Selangor Duty Officer', chat: '100200301', role: 'Authority', pri: 1, st: 'Sg. Damansara at TTDI Jaya', lv: 2, ts: 'LOGGED', att: 1, read: 1 },
+    { at: at(-2, 15, 2), who: 'Demo Resident', chat: '100200302', role: 'Public', pri: 0, st: 'Sg. Damansara at TTDI Jaya', lv: 2, ts: 'LOGGED', att: 1, read: 1 },
+];
+const TG_LABEL = { PENDING: 'Pending', SENT: 'Sent via Telegram Bot', LOGGED: 'Logged to local outbox', FAILED: 'Failed', SKIPPED: 'Skipped (no Chat ID / alerts off)' };
+const TG_BADGE = { PENDING: 'none', SENT: 'normal', LOGGED: 'alert', FAILED: 'danger', SKIPPED: 'none' };
+
+function viewAlerts() {
+    const filter = S.sub.alertsFilter || '';
+    const rows = NLOG.filter((n) => !filter || n.ts === filter);
+    const c = (k) => NLOG.filter((n) => n.ts === k).length;
+    return `<div class="page-head"><div><h1>Alerts &amp; Telegram Bot</h1><p>Alerts are raised when the active model predicts Warning or Danger at a station. Public subscribers of that station and every approved authority user receive an instant Telegram Bot alert.</p></div></div>
+    <div class="figures"><div class="figure"><strong>4</strong><span>alerts</span></div><div class="figure"><strong>${NLOG.length}</strong><span>notifications</span></div>
+        <div class="figure"><strong>${c('SENT')}</strong><span>sent via Telegram Bot</span></div><div class="figure"><strong>${c('LOGGED')}</strong><span>logged to local outbox</span></div>
+        <div class="figure"><strong>${c('PENDING')}</strong><span>pending</span></div><div class="figure is-danger"><strong>${c('FAILED')}</strong><span>failed</span></div></div>
+    <div class="grid-2">
+        <section class="panel"><h2>Actions</h2><div class="actions">
+            <button class="btn" data-act="toast" data-m="Alerts raised from the latest predictions (live portal runs sp_GenerateAlerts)">Raise alerts from latest predictions</button>
+            <button class="btn btn-secondary" data-act="toast" data-m="Pending Telegram alerts sent (live portal)">Send pending Telegram alerts</button>
+            <button class="btn btn-secondary" data-act="toast" data-m="Failed alerts re-queued (live portal)">Retry failed alerts</button></div>
+            <p class="hint" style="margin-top:10px">The same alert is not repeated for a station within 6 hours unless it escalates from Warning to Danger.</p></section>
+        <section class="panel"><h2>Telegram Bot setup</h2>
+            <p>Sending through the Telegram Bot <strong>@FloodSenseSelangorBot</strong>. Residents and officers must message the bot once and save their Chat ID in Account.</p>
+            <div class="actions"><input type="text" id="tg-chat" value="100200301" style="max-width:200px" aria-label="Telegram Chat ID for the test alert"><button class="btn" data-act="testtg">Send Test Telegram Alert</button></div></section>
+    </div>
+    ${S.tgTest ? `<section class="panel" style="margin-top:20px"><div class="panel-head"><h2>Test alert delivered</h2><span class="badge badge-normal">Sent via Telegram Bot</span></div>${tgPhone([[TG_TEST, '05:14']], 'Test Telegram alert')}</section>` : ''}
+    <section class="panel" style="margin-top:20px"><div class="panel-head"><h2>Sample Telegram Bot alert</h2><span class="muted small">What an officer or resident receives for the storm at Sg. Klang at Taman Sri Muda</span></div>
+        ${tgPhone([[TG_ALERT, '05:02']], 'Sample Telegram Bot alert')}</section>
+    <section class="panel table-wrap" style="margin-top:20px"><div class="panel-head"><h2>Notification log</h2>
+        <div class="actions"><label for="tgf" class="small">Delivery status</label><select id="tgf" data-act="filter" style="width:auto;min-width:200px"><option value="">All</option>${Object.keys(TG_LABEL).map((k) => `<option value="${k}"${k === filter ? ' selected' : ''}>${e(TG_LABEL[k])}</option>`).join('')}</select></div></div>
+        <table class="data"><thead><tr><th>Created</th><th>Recipient</th><th>Station</th><th>Level</th><th>Telegram delivery</th><th class="num">Attempts</th><th>Read</th></tr></thead><tbody>
+        ${rows.map((n) => `<tr><td class="nowrap">${fdt(n.at)}</td><td>${e(n.who)}<br><span class="muted small">${n.chat ? 'Chat ' + n.chat : 'No Chat ID'}, ${n.role}${n.pri ? ', priority' : ''}</span></td><td>${e(n.st)}</td><td>${badge(n.lv)}</td>
+            <td><span class="badge badge-${TG_BADGE[n.ts]}">${e(TG_LABEL[n.ts])}</span>${n.err ? `<details><summary class="small">Error</summary><pre>${e(n.err)}</pre></details>` : ''}</td><td class="num">${n.att}</td><td>${n.read ? 'Yes' : 'No'}</td></tr>`).join('')}
+        </tbody></table></section>`;
+}
+
+function viewNotif() {
+    const rows = [
+        [3, 'Danger level expected at Sg. Klang at Taman Sri Muda', at(0, 11), at(0, 5, 2), 0, 'SENT', 'Danger (Bahaya) expected about 11:00. Confidence 78%. Latest reading 4.62 m (Warning).'],
+        [2, 'Warning level expected at Sg. Damansara at TTDI Jaya', at(0, 11), at(0, 5, 2), 0, 'SENT', 'Warning (Amaran) expected about 11:00. Confidence 72%. Latest reading 6.15 m (Alert).'],
+        [2, 'Warning level expected at Sg. Klang at Taman Sri Muda', at(0, 9), at(0, 3, 2), 1, 'SENT', 'Warning (Amaran) expected about 09:00. Confidence 69%. Latest reading 4.46 m (Alert).'],
+        [2, 'Warning level expected at Sg. Damansara at TTDI Jaya', at(-2, 21), at(-2, 15, 2), 1, 'LOGGED', 'Warning (Amaran) expected about 21:00. Confidence 66%.'],
+    ];
+    const lab = { SENT: 'Telegram: sent via Telegram Bot', LOGGED: 'Telegram: logged to local outbox (demo)' };
+    return `<div class="page-head"><div><h1>Notifications</h1><p>Alerts for the stations you follow.</p></div>
+        <div class="actions"><button class="btn btn-quiet" data-act="toast" data-m="All notifications marked as read">Mark all as read</button></div></div>
+        <div class="grid-2" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);align-items:start">
+        <div class="panel table-wrap"><table class="data"><thead><tr><th>Level</th><th>Alert</th><th>Expected at</th><th>Received</th><th></th></tr></thead><tbody>
+        ${rows.map(([l, t, ex, rc, rd, ts, msg]) => `<tr class="${rd ? '' : 'row-unread'}"><td>${badge(l)}</td><td>${e(t)}<details><summary class="small">Details</summary><p class="small">${e(msg)}</p><p class="small muted">${lab[ts]}</p></details></td>
+            <td class="nowrap">${fdt(ex)}</td><td class="nowrap">${fdt(rc)}</td><td><button class="btn btn-small btn-quiet" data-act="station" data-id="${t.includes('Klang') ? 1 : 2}">Open station</button></td></tr>`).join('')}</tbody></table></div>
+        <section class="panel"><h2>Same alert on Telegram</h2>${tgPhone([[TG_ALERT, '05:02']], 'Telegram copy of the alert')}</section></div>`;
+}
+
+/* ======================================================================== screen 6: authority dashboard */
+const MONTHLY_RAIN = [170, 160, 230, 260, 200, 130, 130, 150, 190, 270, 290, 230];
+const MONTHLY_HIGH = [38, 30, 62, 84, 52, 22, 20, 28, 55, 98, 112, 70];
+const HOURS_BY_STATION = { 'SGR-TTD': [517, 133, 58], 'SGR-TSM': [477, 111, 63], 'SGR-JDR': [280, 119, 68], 'SGR-GMB': [356, 124, 65], 'SGR-AMP': [556, 93, 50], 'SGR-BTP': [253, 70, 62], 'SGR-RTP': [490, 68, 52], 'SGR-SKC': [377, 62, 48], 'SGR-KJG': [388, 53, 40], 'SGR-DGL': [277, 82, 45] };
+
+function viewDashboard() {
+    const list = ranked();
+    return `<div class="page-head"><div><h1>Risk dashboard</h1><p>Selangor stations, latest reading ${fdt(NOW, true)}. Predictions look 6 hours ahead.</p></div>
+        <div class="actions"><a class="btn btn-secondary" href="#" data-act="toast" data-m="Not part of this preview">All predictions</a><a class="btn btn-secondary" href="#" data-act="toast" data-m="Not part of this preview">Export data</a></div></div>
+    <div class="figures">
+        <div class="figure is-danger"><strong>2</strong><span>stations expected at Warning or Danger in 6 h</span></div>
+        <div class="figure is-warning"><strong>4</strong><span>stations at Alert or above now</span></div>
+        <div class="figure"><strong>3</strong><span>alerts in the last 24 h</span></div>
+        <div class="figure"><strong>10</strong><span>stations monitored</span></div>
+        <div class="figure"><strong>87.5%</strong><span>of Warning/Danger hours caught by RandomForest in testing</span></div></div>
+    <section class="panel"><div class="panel-head"><h2>Power BI report</h2><a href="#" data-act="toast" data-m="Opens your published Power BI report in the live portal">Open in Power BI</a></div>
+        <div class="pbi-ribbon"><span>FloodSense &middot; Selangor flood risk report</span><span>Illustrative placeholder: set <code>[powerbi] embed_url</code> in config/app.ini to embed the real report</span></div>
+        <div class="pbi-fake">
+            <div class="tile"><h4>Hours at Warning or Danger by month</h4><svg viewBox="0 0 240 230" width="100%" height="230" role="img" aria-label="Placeholder bar chart">${MONTHLY_HIGH.map((v, i) => `<rect x="${8 + i * 19}" y="${220 - v * 1.8}" width="14" height="${v * 1.8}" fill="${i === 9 || i === 10 ? '#C62828' : '#0D6E7A'}"/><text x="${15 + i * 19}" y="229" font-size="8" text-anchor="middle" fill="#74848F">${MON[i][0]}</text>`).join('')}</svg></div>
+            <div class="tile"><h4>Danger-level hours (365 d)</h4><div class="kpi" style="color:#C62828">553</div><h4 style="margin-top:12px">Warning-level hours</h4><div class="kpi" style="color:#E06C00">915</div><h4 style="margin-top:12px">Stations</h4><div class="kpi">10</div></div>
+            <div class="tile"><h4>Warning + Danger hours by district</h4>${[['Petaling', 241], ['Sepang', 214], ['Kuala Selangor', 252], ['Hulu Langat', 93], ['Gombak', 189], ['Sabak Bernam', 110], ['Hulu Selangor', 143]].map(([d, v]) => `<div class="prob-row" style="grid-template-columns:96px 1fr 34px;margin:6px 0"><span class="small">${d}</span><span class="prob-track"><span class="prob-fill fill-warning" style="width:${v / 2.6}%"></span></span><span class="num small">${v}</span></div>`).join('')}</div>
+        </div></section>
+    <section class="panel"><h2>Priority ranking</h2><p class="muted small">Selangor stations ranked by the level expected in 6 hours, then by the level now. Confidence is the model's probability for its predicted level.</p>
+        <div class="table-wrap"><table class="data"><thead><tr><th class="num">#</th><th>Station</th><th>District</th><th class="num">Level now</th><th>Now</th><th>In 6 hours</th><th class="num">6 h confidence</th><th class="num">Rain 24 h</th><th>Reading</th></tr></thead><tbody>
+        ${list.map((s, i) => `<tr><td class="num">${i + 1}</td><td><a href="#" data-act="station" data-id="${s.id}">${e(s.name)}</a></td><td>${e(s.district)}</td><td class="num">${lvlM(s.level)}</td><td>${badge(s.current)}</td><td>${badge(s.predicted)}</td><td class="num">${pct(s.conf)}</td><td class="num">${num(s.rain24, 1)} mm</td><td class="nowrap">${fdt(s.time)}</td></tr>`).join('')}
+        </tbody></table></div></section>
+    <div class="grid-2"><section class="panel"><h2>Risk by location (Selangor)</h2><div class="map" id="map-dash" style="height:360px"></div></section>
+        <section class="panel"><h2>Hours at each level, by station</h2><div class="chart-box" style="height:360px"><canvas id="chart-stations" aria-label="Hours at each level by station"></canvas></div></section></div>
+    <div class="grid-2" style="margin-top:20px"><section class="panel"><h2>Monsoon season pattern</h2><p class="muted small">Average monthly rainfall and total hours at Warning or Danger, all stations and years.</p>
+        <div class="chart-box"><canvas id="chart-season" aria-label="Seasonal rainfall and high-risk hours"></canvas></div></section>
+        <section class="panel"><h2>Model reliability</h2>
+            <p>Active model: <strong>RandomForest</strong>, trained 17 Nov 2026, 14:31. Hold-out test accuracy 96.4%, macro F1 0.812.</p>
+            <dl class="readout"><div><dt>Last 30 days</dt><dd>94.7% of 7,128 checked predictions were exactly right</dd></div><div><dt>High risk</dt><dd>88% of 49 Warning/Danger hours were predicted 6 h ahead</dd></div></dl>
+            <table class="data" style="margin-top:12px"><thead><tr><th>Model (same test period)</th><th class="num">Accuracy</th><th class="num">Macro F1</th><th class="num">Warning/Danger recall</th></tr></thead><tbody>
+                <tr><td>RandomForest <span class="badge badge-normal">Active</span></td><td class="num">96.4%</td><td class="num">0.812</td><td class="num">87.5%</td></tr>
+                <tr><td>XGBoost</td><td class="num">96.1%</td><td class="num">0.799</td><td class="num">85.2%</td></tr>
+                <tr><td>LogisticRegression</td><td class="num">93.8%</td><td class="num">0.704</td><td class="num">71.9%</td></tr></tbody></table></section></div>`;
+}
+
+/* ======================================================================== charts + map (run after the DOM is in place) */
+let charts = [], maps = [];
+function drawMap(id, h) {
+    const el = document.getElementById(id); if (!el || !window.L) { if (el) el.textContent = 'The map needs Leaflet (web/public/assets/vendor/leaflet).'; return; }
+    el.style.background = '#DDE8EB';
+    const map = L.map(el, { scrollWheelZoom: false }); maps.push(map);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+    const bounds = [];
+    ST.forEach((s) => {
+        const lvl = s.predicted;
+        L.circleMarker([s.lat, s.lng], { radius: lvl >= 2 ? 11 : 8, color: '#14293A', weight: 1.5, fillColor: COLOR[lvl], fillOpacity: 0.95 }).addTo(map)
+            .bindTooltip(e(s.name)).bindPopup(`<div class="map-popup"><h4>${e(s.name)}</h4><div>Now: ${s.level.toFixed(2)} m, ${NAMES[s.current]}</div><div>In 6 hours: ${NAMES[s.predicted]}</div></div>`);
+        bounds.push([s.lat, s.lng]);
+    });
+    map.fitBounds(bounds, { padding: [30, 30] });
+    setTimeout(() => map.invalidateSize(), 50);
+}
+function drawCharts() {
+    if (!window.Chart) return;
+    Chart.defaults.font.family = '"Public Sans", system-ui, sans-serif'; Chart.defaults.color = '#4A5D6B'; Chart.defaults.borderColor = '#E5EBED';
+    Chart.defaults.plugins.legend.labels.boxWidth = 12; Chart.defaults.maintainAspectRatio = false;
+    const mk = (id, cfg) => { const c = document.getElementById(id); if (c) charts.push(new Chart(c, cfg)); };
+    if (S.view === 'station') {
+        const s = ST.find((x) => x.id === S.stationId) || ST[0];
+        const data = s.id === 1 ? series(S.range) : series(S.range).map((p, i) => ({ t: p.t, level: Math.round((s.normal + (s.level - s.normal) * (0.55 + 0.45 * Math.sin(i / 9) * Math.sin(i / 23 + 1) ** 2 + (i > S.range - 12 ? 0.25 : 0))) * 100) / 100, rain: p.rain }));
+        if (s.id !== 1) data[data.length - 1].level = s.level;
+        const lab = data.map((p) => (S.range > 168 ? `${p.t.getDate()} ${MON[p.t.getMonth()]}` : fdt(p.t)));
+        const rain = data.map((p) => p.rain);
+        const line = (label, v, c) => ({ type: 'line', label, data: data.map(() => v), borderColor: c, borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0, yAxisID: 'y' });
+        mk('chart-station', { type: 'bar', data: { labels: lab, datasets: [
+            { type: 'line', label: 'Water level (m)', data: data.map((p) => p.level), borderColor: '#14293A', backgroundColor: 'rgba(90,169,201,0.22)', fill: 'start', borderWidth: 2, pointRadius: 0, tension: 0.25, yAxisID: 'y', order: 1 },
+            line('Alert', s.alert, COLOR[1]), line('Warning', s.warning, COLOR[2]), line('Danger', s.danger, COLOR[3]),
+            { type: 'bar', label: 'Rainfall (mm/h)', data: rain, backgroundColor: '#0D6E7A', yAxisID: 'y1', order: 2, barPercentage: 1.0, categoryPercentage: 1.0 }] },
+          options: { interaction: { mode: 'index', intersect: false }, scales: { x: { ticks: { maxTicksLimit: 10, maxRotation: 0 } },
+            y: { title: { display: true, text: 'Water level (m)' }, beginAtZero: false, suggestedMin: s.normal - 0.6 * (s.alert - s.normal), suggestedMax: s.danger + 0.1 * (s.danger - s.normal) },
+            y1: { position: 'right', reverse: true, beginAtZero: true, max: Math.max(10, Math.ceil(Math.max(...rain) * 3 / 10) * 10), grid: { drawOnChartArea: false }, title: { display: true, text: 'Rainfall (mm/h)' } } } } });
+    }
+    if (S.view === 'dashboard') {
+        const keys = Object.keys(HOURS_BY_STATION);
+        const stack = (label, i, l) => ({ label, data: keys.map((k) => HOURS_BY_STATION[k][i]), backgroundColor: COLOR[l], stack: 'h' });
+        mk('chart-stations', { type: 'bar', data: { labels: keys, datasets: [stack('Alert', 0, 1), stack('Warning', 1, 2), stack('Danger', 2, 3)] },
+            options: { indexAxis: 'y', scales: { x: { stacked: true, title: { display: true, text: 'hours in the last 365 days' } }, y: { stacked: true } } } });
+        mk('chart-season', { type: 'bar', data: { labels: MON, datasets: [
+            { type: 'bar', label: 'Average rainfall per station (mm)', data: MONTHLY_RAIN, backgroundColor: '#0D6E7A', yAxisID: 'y' },
+            { type: 'line', label: 'Hours at Warning or Danger', data: MONTHLY_HIGH, borderColor: '#C62828', backgroundColor: '#C62828', yAxisID: 'y1', tension: 0.3 }] },
+          options: { scales: { y: { title: { display: true, text: 'mm per month' } }, y1: { position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: 'hours' } } } } });
+    }
+}
+
+/* ======================================================================== render + events */
+const SWITCH = [['board', '1 · Public board'], ['register', '2 · Register & Telegram'], ['users', '3 · JPS users'], ['data', '4 · Flood data & CSV'], ['alerts', '5 · Telegram alerts'], ['dashboard', '6 · Authority dashboard']];
+const GROUP = { board: 'board', station: 'board', register: 'register', account: 'register', users: 'users', data: 'data', alerts: 'alerts', notif: 'alerts', dashboard: 'dashboard' };
+
+function render() {
+    charts.forEach((c) => c.destroy()); charts = []; maps.forEach((m) => m.remove()); maps = [];
+    const g = GROUP[S.view];
+    document.getElementById('pv-bar').innerHTML = '<b>UI PREVIEW</b>' + SWITCH.map(([v, l]) => `<button class="${v === g ? 'on' : ''}" data-act="view" data-v="${v}" role="tab" aria-selected="${v === g}">${l}</button>`).join('')
+        + '<span class="pv-note">Dummy Selangor data &middot; not connected to SQL Server</span>';
+    let role = null, inner = '';
+    switch (S.view) {
+        case 'board': inner = subTabs('b', [['board', 'Station board'], ['station', 'Station detail']], 'board') + viewBoard(); break;
+        case 'station': inner = subTabs('b', [['board', 'Station board'], ['station', 'Station detail']], 'station') + viewStation(); break;
+        case 'register': inner = subTabs('r', [['register', 'Self-registration'], ['account', 'Account (Telegram linking)']], 'register') + viewRegister(); break;
+        case 'account': role = 'PUBLIC'; inner = subTabs('r', [['register', 'Self-registration'], ['account', 'Account (Telegram linking)']], 'account') + viewAccount(); break;
+        case 'users': role = 'ADMIN'; inner = viewUsers(); break;
+        case 'data': role = 'ADMIN'; inner = viewData(); break;
+        case 'alerts': role = 'ADMIN'; inner = subTabs('a', [['alerts', 'Alert center (JPS Admin)'], ['notif', 'Resident notifications']], 'alerts') + viewAlerts(); break;
+        case 'notif': role = 'PUBLIC'; inner = subTabs('a', [['alerts', 'Alert center (JPS Admin)'], ['notif', 'Resident notifications']], 'notif') + viewNotif(); break;
+        case 'dashboard': role = 'AUTHORITY'; inner = viewDashboard(); break;
+    }
+    document.getElementById('app').innerHTML = shell(role, S.view, inner);
+    document.title = 'UI Preview | ' + APP_NAME;
+    if (S.view === 'board') drawMap('map-main');
+    if (S.view === 'dashboard') drawMap('map-dash');
+    drawCharts();
+}
+
+function go(v) { S.view = v; S.tgTest = false; window.scrollTo(0, 0); render(); }
+
+document.addEventListener('click', (ev) => {
+    const t = ev.target.closest('[data-act]'); if (!t || t.tagName === 'SELECT') return;
+    const a = t.dataset.act;
+    if (t.tagName === 'A') ev.preventDefault();
+    if (a === 'view') go(t.dataset.v);
+    else if (a === 'sub') go(t.dataset.v);
+    else if (a === 'station') { S.stationId = +t.dataset.id; S.range = 72; go('station'); }
+    else if (a === 'range') { S.range = +t.dataset.h; render(); }
+    else if (a === 'toast') toast(t.dataset.m);
+    else if (a === 'approve') {
+        const i = S.pending.findIndex((p) => p.id === +t.dataset.id); if (i < 0) return;
+        const p = S.pending.splice(i, 1)[0]; S.approved.push(p);
+        flash('success', `Approved ${p.email}. They can sign in now and will receive priority Telegram alerts.`); render();
+    } else if (a === 'reject') {
+        const i = S.pending.findIndex((p) => p.id === +t.dataset.id); if (i < 0) return;
+        const p = S.pending.splice(i, 1)[0]; flash('success', `Rejected and removed the request from ${p.email}.`); render();
+    } else if (a === 'testtg') { S.tgTest = true; flash('success', 'Test Telegram alert sent to chat ' + (document.getElementById('tg-chat').value || '100200301') + '.'); render(); }
+    else if (a === 'sample') {
+        const url = URL.createObjectURL(new Blob([sampleCsv()], { type: 'text/csv' }));
+        const l = document.createElement('a'); l.href = url; l.download = 'sample_readings.csv'; l.click(); setTimeout(() => URL.revokeObjectURL(url), 500);
+        toast('Sample saved. Choose it in the CSV file box: 9 good rows, 4 bad rows.');
+    }
+});
+document.addEventListener('change', (ev) => {
+    if (ev.target.matches('input[name=account_type]')) { S.regType = ev.target.value; render(); }
+    if (ev.target.matches('select[data-act=filter]')) { S.sub.alertsFilter = ev.target.value; render(); }
+});
+document.addEventListener('submit', (ev) => {
+    const f = ev.target.closest('form[data-form]'); if (!f) return; ev.preventDefault();
+    const k = f.dataset.form;
+    if (k === 'register') {
+        if (S.regType === 'AUTHORITY') {
+            S.pending.unshift({ id: 200 + Math.floor(Math.random() * 99), name: document.getElementById('r-name').value, email: document.getElementById('r-email').value, org: document.getElementById('r-org').value, tg: document.getElementById('r-tg').value || null, at: NOW });
+            flash('success', 'Thank you. Your Authority request for ' + document.getElementById('r-org').value + ' was sent to JPS Selangor. You can sign in once an administrator approves it. (It now appears in screen 3 as Pending JPS Approval.)');
+        } else flash('success', 'Welcome. You will get a Telegram Bot alert when a station you follow is expected to reach Warning or Danger.');
+        render();
+    } else if (k === 'profile') { flash('success', 'Profile saved.'); render(); }
+    else if (k === 'password') { flash('error', 'Your current password is incorrect. (Preview only)'); render(); }
+    else if (k === 'csv') {
+        const file = document.getElementById('csv_file').files[0];
+        if (!file) { flash('error', 'Choose a CSV file to upload.'); render(); return; }
+        file.text().then((txt) => {
+            const r = runCsv(txt, file.name);
+            if (r.error) { flash('error', r.error); render(); return; }
+            S.batches.unshift({ id: S.nextBatch++, type: 'CSV', fresh: 1, at: NOW, by: 'JPS Selangor Administrator', from: r.lo, to: r.hi, rec: r.acc, seed: null, synth: 0,
+                v: { source: 'manual_csv', filename: r.filename, rows_read: r.read, accepted: r.acc, rejected: r.rej, rejected_by_reason: r.reasons, rejected_examples: r.samples } });
+            flash(r.rej ? 'warning' : 'success', `CSV import finished (batch #${S.batches[0].id}): ${r.acc} row(s) accepted, ${r.rej} rejected. See the Ingestion Log below.`); render();
+        });
+    } else if (k === 'noop-busy') toast('Runs the Python generator in the live portal');
+});
+
+render();
+})();
+</script>
+</body>
+</html>

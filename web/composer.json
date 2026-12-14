@@ -1,0 +1,17 @@
+{
+    "name": "fyp/flood-risk-portal",
+    "description": "PHP portal for the Flood Risk Prediction and Monitoring System (FYP)",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.1",
+        "ext-pdo": "*",
+        "phpmailer/phpmailer": "^6.9"
+    },
+    "suggest": {
+        "ext-pdo_sqlsrv": "Microsoft Drivers for PHP for SQL Server (required at runtime)"
+    },
+    "config": {
+        "optimize-autoloader": true
+    }
+}

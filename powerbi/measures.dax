@@ -1,0 +1,135 @@
+// =====================================================================
+// Flood Risk Monitor - DAX for the Power BI report
+// Paste each block into Power BI Desktop: Modeling > New table / New measure.
+// Table names match the SQL views imported from FloodRiskDB.
+// =====================================================================
+
+
+// ---------------------------------------------------------------- tables
+
+// New table. Then: Table tools > Mark as date table > Date
+Date =
+VAR MinDate = MIN ( vw_bi_DailyStation[ReadingDate] )
+VAR MaxDate = MAX ( vw_bi_DailyStation[ReadingDate] ) + 1
+RETURN
+    ADDCOLUMNS (
+        CALENDAR ( MinDate, MaxDate ),
+        "Year", YEAR ( [Date] ),
+        "Month Number", MONTH ( [Date] ),
+        "Month", FORMAT ( [Date], "MMM" ),
+        "Year Month", FORMAT ( [Date], "YYYY-MM" ),
+        "Season",
+            SWITCH (
+                TRUE (),
+                MONTH ( [Date] ) IN { 11, 12, 1, 2, 3 }, "Northeast monsoon",
+                MONTH ( [Date] ) IN { 4, 10 }, "Inter-monsoon",
+                "Southwest monsoon"
+            )
+    )
+// Sort the Month column by Month Number (Column tools > Sort by column).
+
+
+// ---------------------------------------------------------------- rainfall and levels
+
+Total Rain (mm) = SUM ( vw_bi_DailyStation[TotalRainMM] )
+
+Average Monthly Rain per Station (mm) =
+AVERAGEX (
+    SUMMARIZE ( vw_bi_DailyStation, vw_bi_DailyStation[StationID], 'Date'[Year Month] ),
+    CALCULATE ( SUM ( vw_bi_DailyStation[TotalRainMM] ) )
+)
+
+Hours Recorded = SUM ( vw_bi_DailyStation[HoursRecorded] )
+Hours Alert = SUM ( vw_bi_DailyStation[HoursAlert] )
+Hours Warning = SUM ( vw_bi_DailyStation[HoursWarning] )
+Hours Danger = SUM ( vw_bi_DailyStation[HoursDanger] )
+Hours Warning or Danger = [Hours Warning] + [Hours Danger]
+
+Share of Hours at Warning or Danger = DIVIDE ( [Hours Warning or Danger], [Hours Recorded] )
+
+// Peak level on a common scale: 0 = Normal level, 1 = Danger level (stations have very different thresholds)
+Peak Level vs Danger =
+MAXX (
+    VALUES ( vw_bi_Stations[StationID] ),
+    VAR NormalLvl = CALCULATE ( MAX ( vw_bi_Stations[NormalLevel] ) )
+    VAR DangerLvl = CALCULATE ( MAX ( vw_bi_Stations[DangerLevel] ) )
+    VAR PeakLvl = CALCULATE ( MAX ( vw_bi_DailyStation[MaxLevelM] ) )
+    RETURN DIVIDE ( PeakLvl - NormalLvl, DangerLvl - NormalLvl )
+)
+
+Worst Status Number = MAX ( vw_bi_DailyStation[MaxRiskLevel] )
+
+Worst Status =
+SWITCH ( [Worst Status Number], 3, "Danger", 2, "Warning", 1, "Alert", 0, "Normal", BLANK () )
+
+// Use with conditional formatting: Format by > Field value > this measure
+Status Colour =
+SWITCH ( [Worst Status Number], 3, "#C62828", 2, "#E06C00", 1, "#E3B505", 0, "#2E7D4F", "#9AA7AF" )
+
+Days at Danger =
+COUNTROWS ( FILTER ( vw_bi_DailyStation, vw_bi_DailyStation[HoursDanger] > 0 ) )
+
+
+// ---------------------------------------------------------------- predictions (portal + backfill)
+
+Predictions = COUNTROWS ( vw_bi_Predictions )
+
+Predictions Checked =
+CALCULATE ( COUNTROWS ( vw_bi_Predictions ), NOT ISBLANK ( vw_bi_Predictions[IsCorrect] ) )
+
+Prediction Accuracy =
+DIVIDE ( SUM ( vw_bi_Predictions[IsCorrect] ), [Predictions Checked] )
+
+// Of the hours that really reached Warning/Danger, how many were predicted 6 h ahead
+Live High-Risk Recall =
+DIVIDE (
+    CALCULATE ( COUNTROWS ( vw_bi_Predictions ),
+        vw_bi_Predictions[ActualHighRisk] = 1, vw_bi_Predictions[PredictedHighRisk] = 1 ),
+    CALCULATE ( COUNTROWS ( vw_bi_Predictions ), vw_bi_Predictions[ActualHighRisk] = 1 )
+)
+
+// Of the Warning/Danger predictions, how many came true
+Live High-Risk Precision =
+DIVIDE (
+    CALCULATE ( COUNTROWS ( vw_bi_Predictions ),
+        vw_bi_Predictions[ActualHighRisk] = 1, vw_bi_Predictions[PredictedHighRisk] = 1 ),
+    CALCULATE ( COUNTROWS ( vw_bi_Predictions ),
+        vw_bi_Predictions[PredictedHighRisk] = 1, NOT ISBLANK ( vw_bi_Predictions[ActualHighRisk] ) )
+)
+
+Missed Warning or Danger =
+CALCULATE ( COUNTROWS ( vw_bi_Predictions ),
+    vw_bi_Predictions[ActualHighRisk] = 1, vw_bi_Predictions[PredictedHighRisk] = 0 )
+
+False Alarms =
+CALCULATE ( COUNTROWS ( vw_bi_Predictions ),
+    vw_bi_Predictions[ActualHighRisk] = 0, vw_bi_Predictions[PredictedHighRisk] = 1 )
+
+
+// ---------------------------------------------------------------- model evaluation (hold-out test set)
+
+Active Model = CALCULATE ( MAX ( vw_bi_ModelRuns[Algorithm] ), vw_bi_ModelRuns[IsActive] = TRUE () )
+Active Model Accuracy = CALCULATE ( MAX ( vw_bi_ModelRuns[Accuracy] ), vw_bi_ModelRuns[IsActive] = TRUE () )
+Active Model Macro F1 = CALCULATE ( MAX ( vw_bi_ModelRuns[F1Macro] ), vw_bi_ModelRuns[IsActive] = TRUE () )
+Active Model High-Risk Recall = CALCULATE ( MAX ( vw_bi_ModelRuns[HighRiskRecall] ), vw_bi_ModelRuns[IsActive] = TRUE () )
+
+Confusion Count = SUM ( vw_bi_ModelConfusion[Cnt] )
+
+// Share of each actual level that went to each predicted level (rows add up to 100%)
+Confusion Row % =
+DIVIDE (
+    [Confusion Count],
+    CALCULATE ( [Confusion Count], REMOVEFILTERS ( vw_bi_ModelConfusion[PredictedLevel], vw_bi_ModelConfusion[PredictedName] ) )
+)
+
+Feature Importance = SUM ( vw_bi_FeatureImportance[Importance] )
+
+
+// ---------------------------------------------------------------- alerts
+
+Alerts = COUNTROWS ( vw_bi_Alerts )
+Danger Alerts = CALCULATE ( [Alerts], vw_bi_Alerts[RiskLevel] = 3 )
+People Notified = SUM ( vw_bi_Alerts[Recipients] )
+Emails Delivered = SUM ( vw_bi_Alerts[EmailsDelivered] )
+Emails Failed = SUM ( vw_bi_Alerts[EmailsFailed] )
+Email Delivery Rate = DIVIDE ( [Emails Delivered], [Emails Delivered] + [Emails Failed] )

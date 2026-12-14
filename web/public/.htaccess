@@ -1,0 +1,4 @@
+# ...except the public folder.
+Require all granted
+DirectoryIndex index.php
+Options -Indexes
