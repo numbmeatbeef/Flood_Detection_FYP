@@ -52,8 +52,10 @@
         }
         const stations = (readJson(el.dataset.map) || []).filter((s) => s.lat !== null && s.lng !== null);
         const map = L.map(el, { scrollWheelZoom: false });
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 18,
+            // the site-wide Referrer-Policy is same-origin; OSM tiles require a Referer
+            referrerPolicy: 'strict-origin-when-cross-origin',
             attribution: '&copy; OpenStreetMap contributors',
         }).addTo(map);
 
