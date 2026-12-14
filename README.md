@@ -314,6 +314,7 @@ python predict.py --offline
 | "Readings already exist" | Full generation needs `--replace` (it deletes readings, predictions and alerts). |
 | Charts show, map is grey | The map tiles need an internet connection; everything else works offline. |
 | Long tasks time out under Apache | Run the Python commands from the command line instead, or raise Apache's `Timeout`. |
+| A dashboard shows "Maximum execution time of 120 seconds exceeded" in `Database.php` | SQL Server is short of memory (the query waits on `RESOURCE_SEMAPHORE`). Close other large apps and reload. SQL Server's `min server memory` is set to 1024 MB so it keeps enough once warmed up; to undo, run `sqlcmd -S localhost -E -Q "EXEC sp_configure 'show advanced options',1; RECONFIGURE; EXEC sp_configure 'min server memory (MB)',0; RECONFIGURE; EXEC sp_configure 'show advanced options',0; RECONFIGURE;"`. |
 
 ## Known limitations
 
