@@ -133,7 +133,7 @@ layout_start('Alerts & Telegram Bot', 'alerts');
                 <td><?= e($n['StationName']) ?></td>
                 <td><?= Risk::badge($n['RiskLevel']) ?></td>
                 <td><span class="badge badge-<?= $statusBadge[$n['EmailStatus']] ?? 'none' ?>"><?= e($statusLabel[$n['EmailStatus']] ?? $n['EmailStatus']) ?></span>
-                    <?php if ($n['EmailError']): ?><details><summary class="small">Error</summary><pre><?= e($n['EmailError']) ?></pre></details><?php endif; ?></td>
+                    <?php if ($n['EmailError']): ?><details><summary class="small"><?= $n['EmailStatus'] === 'SKIPPED' ? 'Reason' : 'Error' ?></summary><pre><?= e($n['EmailError']) ?></pre></details><?php endif; ?></td>
                 <td class="num"><?= (int) $n['EmailAttempts'] ?></td>
                 <td><?= (int) $n['IsRead'] ? 'Yes' : 'No' ?></td>
             </tr>
