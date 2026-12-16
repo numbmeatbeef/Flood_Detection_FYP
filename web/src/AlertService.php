@@ -70,7 +70,9 @@ final class AlertService
         $level = strtoupper(Risk::name($n['RiskLevel']));
         $icon = (int) $n['RiskLevel'] >= 3 ? "\u{1F6A8}" : "\u{26A0}\u{FE0F}";
         $link = rtrim(Config::get('app', 'public_url', 'http://localhost:8000'), '/') . '/station.php?id=' . (int) $n['StationID'];
-        $prefix = (int) $n['IsPriority'] ? "[PRIORITY] " : '';
+        $prefix = (int) $n['IsPriority']
+            ? "\u{1F692} For: " . $n['FullName'] . " (authority priority alert)\n"
+            : "\u{1F464} For: " . $n['FullName'] . " (resident alert)\n";
 
         return sprintf("%s%s %s expected in about 6 hours\n%s\n%s, %s\nAround %s, confidence %s\n\n%s\n\nStation page: %s\n\n"
             . "FloodSense is a student prototype running on synthetic data. For official river levels see publicinfobanjir.water.gov.my.",
